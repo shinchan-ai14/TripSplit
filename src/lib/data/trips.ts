@@ -114,7 +114,7 @@ export async function getActivityLog(tripId: string, limit = 20) {
 
 /** Computes every member's live balance for a trip, from real DB rows. */
 export async function computeTripBalances(tripId: string): Promise<Record<string, MemberBalance>> {
-  const tripData = await getTripWithMembers(tripId);
+  const tripData = await getTripWithMembers(tripId);    // Fixed null handling for trip members
   const members = tripData?.members ?? [];
   const { expenses, splits } = await getExpensesWithSplits(tripId);
   const payments = await getSettlementPayments(tripId);
