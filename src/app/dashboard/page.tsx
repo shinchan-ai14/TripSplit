@@ -82,7 +82,7 @@ export default async function DashboardPage() {
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
-              <JoinTripForm />
+              <JoinTripForm size="lg" className="border-white/40 bg-white/10 text-white backdrop-blur hover:bg-white/20" />
               <Button asChild variant="accent" size="lg">
                 <Link href="/trips/new">
                   <Plus className="h-4 w-4" aria-hidden="true" /> Create a trip

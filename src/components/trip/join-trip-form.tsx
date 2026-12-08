@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 
-export default function JoinTripForm() {
+export default function JoinTripForm({ className, size }: { className?: string; size?: 'default' | 'lg' }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -28,7 +28,9 @@ export default function JoinTripForm() {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="outline">Join a trip</Button>
+        <Button variant="outline" size={size} className={className}>
+          Join a trip
+        </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
