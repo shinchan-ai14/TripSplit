@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useMemo, useState, useTransition } from 'react';
+import { memberNamer } from '@/lib/members';
 import { useRouter } from 'next/navigation';
 import { recordSettlementPayment } from '@/app/trips/actions';
 import { formatMoney, minorUnitsToDecimal } from '@/lib/money';
@@ -44,7 +45,7 @@ export default function BalancesView({
 }) {
   const router = useRouter();
   const { toast } = useToast();
-  const nameOf = (id: string) => members.find((m) => m.user_id === id)?.profile?.display_name ?? 'Former member';
+  const nameOf = useMemo(() => memberNamer(members), [members]);
   const [isPending, startTransition] = useTransition();
   const [target, setTarget] = useState<Transfer | null>(null);
   const [amount, setAmount] = useState('');
