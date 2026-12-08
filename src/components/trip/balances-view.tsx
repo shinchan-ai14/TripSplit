@@ -90,7 +90,7 @@ export default function BalancesView({
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-bold text-foreground">Balances</h1>
+      <h2 className="text-xl font-bold text-foreground">Balances</h2>
 
       <Card>
         <CardHeader>
@@ -185,7 +185,7 @@ export default function BalancesView({
               <Label htmlFor="pay-note">Note (optional)</Label>
               <Input id="pay-note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Paid by UPI" />
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setTarget(null)} disabled={isPending}>

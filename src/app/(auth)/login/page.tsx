@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { signIn } from '../actions';
 import { Button } from '@/components/ui/button';
+import { Logo } from '@/components/logo';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
@@ -28,12 +29,10 @@ export default function LoginPage({ searchParams }: { searchParams?: { next?: st
   const signupHref = next ? `/signup?next=${encodeURIComponent(next)}` : '/signup';
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted px-4">
+    <div className="flex w-full justify-center">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <Link href="/" className="mb-2 text-lg font-semibold text-primary">
-            TripSplit
-          </Link>
+          <Logo className="mb-3 lg:hidden" />
           <CardTitle>Welcome back</CardTitle>
           <CardDescription>
             {next.startsWith('/join/') ? 'Log in to join the trip you were invited to.' : 'Log in to see your trips and balances.'}
@@ -55,7 +54,11 @@ export default function LoginPage({ searchParams }: { searchParams?: { next?: st
               </div>
               <Input id="password" name="password" type="password" required maxLength={72} autoComplete="current-password" />
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
             <Button type="submit" disabled={pending} className="mt-1">
               {pending ? 'Logging in…' : 'Log in'}
             </Button>

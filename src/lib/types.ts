@@ -25,8 +25,8 @@ export interface Trip {
   end_date: string;
   base_currency: Currency;
   status: TripStatus;
-  budget_minor_units: number | null;
-  estimated_per_person_minor_units: number | null;
+  budget_minor_units: number | string | null;
+  estimated_per_person_minor_units: number | string | null;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -42,7 +42,6 @@ export interface TripMember {
   status: MembershipStatus;
   joined_at: string;
   left_at: string | null;
-  profile?: Profile;
 }
 
 export interface TripInvite {
@@ -85,7 +84,7 @@ export interface Expense {
   id: string;
   trip_id: string;
   title: string;
-  amount_minor_units: number;
+  amount_minor_units: number | string;
   currency: Currency;
   category: ExpenseCategory;
   expense_at: string;
@@ -104,7 +103,7 @@ export interface ExpenseSplit {
   id: string;
   expense_id: string;
   user_id: string;
-  share_minor_units: number;
+  share_minor_units: number | string;
   is_historical_override: boolean;
 }
 
@@ -113,7 +112,7 @@ export interface SettlementPayment {
   trip_id: string;
   from_user_id: string;
   to_user_id: string;
-  amount_minor_units: number;
+  amount_minor_units: number | string;
   currency: Currency;
   paid_at: string;
   note: string | null;

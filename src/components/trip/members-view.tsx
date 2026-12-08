@@ -115,7 +115,7 @@ export default function MembersView({
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-bold text-foreground">Members</h1>
+      <h2 className="text-xl font-bold text-foreground">Members</h2>
 
       {canInvite && inviteCode && (
         <Card>
@@ -225,7 +225,7 @@ export default function MembersView({
             />
             {leaveTarget && <p className="text-xs text-muted-foreground">{`Joined ${formatDateTimeIST(leaveTarget.joined_at)}`}</p>}
           </div>
-          {leaveError && <p className="text-sm text-destructive">{leaveError}</p>}
+          {leaveError && <p role="alert" className="text-sm text-destructive">{leaveError}</p>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setLeaveTarget(null)} disabled={isPending}>
               Cancel

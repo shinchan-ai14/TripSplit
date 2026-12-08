@@ -1,171 +1,216 @@
 import Link from 'next/link';
 import {
-  getTripWithMembers,
-  getRouteStops,
-  getExpensesWithSplits,
-  getActivityLog,
   computeTripBalances,
-  getCurrentUser,
+  getActivityLog,
+  getExpensesWithSplits,
+  getRouteStops,
+  requireTripAccess,
 } from '@/lib/data/trips';
 import { formatMoney, sumMinorUnits } from '@/lib/money';
-import { formatDateIST, formatDateTimeIST, formatTripRange } from '@/lib/time';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { formatDateIST, formatDateTimeIST } from '@/lib/time';
+import { EXPENSE_CATEGORIES } from '@/lib/types';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Plus, Route, UserPlus } from 'lucide-react';
+import { StatCard } from '@/components/ui/stat-card';
+import { Activity, MapPin, PiggyBank, Plus, Receipt, Route, Target, UserPlus, Users, Wallet } from 'lucide-react';
 
 export default async function TripOverviewPage({ params }: { params: { tripId: string } }) {
-  const user = await getCurrentUser();
-  const { trip, members } = (await getTripWithMembers(params.tripId))!;
-  const stops = await getRouteStops(params.tripId);
-  const { expenses } = await getExpensesWithSplits(params.tripId);
-  const activity = await getActivityLog(params.tripId, 8);
-  const balances = await computeTripBalances(params.tripId);
+  const { userId, trip, members, isActive, isClosed } = await requireTripAccess(params.tripId);
+  const [stops, { expenses }, activity, balances] = await Promise.all([
+    getRouteStops(params.tripId),
+    getExpensesWithSplits(params.tripId),
+    getActivityLog(params.tripId, 8),
+    computeTripBalances(params.tripId),
+  ]);
 
-  const totalExpenses = sumMinorUnits(expenses.map((e: any) => e.amount_minor_units));
-  const activeMembers = members.filter((m: any) => m.status === 'active');
-  const remainingBudget = trip.budget_minor_units != null
-    ? BigInt(trip.budget_minor_units) - totalExpenses
-    : null;
-  const estimatePerPerson: bigint | null =
-    trip.estimated_per_person_minor_units != null ? BigInt(trip.estimated_per_person_minor_units) : null;
-  const myConsumed: bigint = balances[user!.id]?.consumed ?? 0n;
-  const estimateHint =
-    estimatePerPerson != null
-      ? `Your share so far: ${formatMoney(myConsumed, trip.base_currency)}`
-      : 'Set it in Settings';
-  const recentExpenses = expenses.slice(0, 5);
-  const upcomingStops = stops.filter((s: any) => s.arrival_at && new Date(s.arrival_at) >= new Date()).slice(0, 4);
+  const currency = trip.base_currency;
+  const total = sumMinorUnits(expenses.map((e) => e.amount_minor_units));
+  const activeMembers = members.filter((m) => m.status === 'active');
+  const myNet = balances[userId]?.netBalance ?? BigInt(0);
+  const myShare = balances[userId]?.consumed ?? BigInt(0);
+  const budget = trip.budget_minor_units != null ? BigInt(trip.budget_minor_units) : null;
+  const remaining = budget != null ? budget - total : null;
+  const budgetUsedPct = budget && budget > BigInt(0) ? Number((total * BigInt(100)) / budget) : null;
+  const estimate = trip.estimated_per_person_minor_units != null ? BigInt(trip.estimated_per_person_minor_units) : null;
+  const nameOf = (id: string) => members.find((m) => m.user_id === id)?.profile?.display_name ?? 'Former member';
+  const categoryLabel = (c: string) => EXPENSE_CATEGORIES.find((x) => x.value === c)?.label ?? c;
+  const canEdit = isActive && !isClosed;
+  const upcoming = stops.filter((s) => s.arrival_at && Date.parse(s.arrival_at) >= Date.now()).slice(0, 4);
+  const shownStops = upcoming.length > 0 ? upcoming : stops.slice(0, 4);
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">{trip.name}</h1>
-          <p className="text-muted-foreground">
-            {trip.origin} → {trip.destination} · {formatTripRange(String(trip.start_date), String(trip.end_date))}
-          </p>
-        </div>
+        <h2 className="text-xl font-bold text-foreground">Overview</h2>
         <div className="flex flex-wrap gap-2">
-          <Link href={`/trips/${params.tripId}/expenses`}><Button variant="accent"><Plus className="h-4 w-4" /> Add Expense</Button></Link>
-          <Link href={`/trips/${params.tripId}/itinerary`}><Button variant="outline"><Route className="h-4 w-4" /> Edit Itinerary</Button></Link>
-          <Link href={`/trips/${params.tripId}/members`}><Button variant="outline"><UserPlus className="h-4 w-4" /> Invite Members</Button></Link>
+          {canEdit && (
+            <Button asChild variant="accent">
+              <Link href={`/trips/${params.tripId}/expenses`}>
+                <Plus className="h-4 w-4" aria-hidden="true" /> Add expense
+              </Link>
+            </Button>
+          )}
+          <Button asChild variant="outline">
+            <Link href={`/trips/${params.tripId}/itinerary`}>
+              <Route className="h-4 w-4" aria-hidden="true" /> {canEdit ? 'Edit itinerary' : 'View itinerary'}
+            </Link>
+          </Button>
+          {canEdit && (
+            <Button asChild variant="outline">
+              <Link href={`/trips/${params.tripId}/members`}>
+                <UserPlus className="h-4 w-4" aria-hidden="true" /> Invite members
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <StatCard label="Members" value={String(activeMembers.length)} />
-        <StatCard label="Total expenses" value={formatMoney(totalExpenses, trip.base_currency)} />
+      <section aria-label="Trip summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Total spent" value={formatMoney(total, currency)} icon={Receipt} hint={`${expenses.length} expenses`} />
         <StatCard
           label="Your balance"
-          value={`${(balances[user!.id]?.netBalance ?? 0n) >= 0n ? '+' : ''}${formatMoney(balances[user!.id]?.netBalance ?? 0n, trip.base_currency)}`}
-          tone={(balances[user!.id]?.netBalance ?? 0n) >= 0n ? 'success' : 'destructive'}
+          value={myNet === BigInt(0) ? 'Settled' : `${myNet > BigInt(0) ? 'You get ' : 'You owe '}${formatMoney(myNet < BigInt(0) ? -myNet : myNet, currency)}`}
+          icon={Wallet}
+          tone={myNet > BigInt(0) ? 'success' : myNet < BigInt(0) ? 'destructive' : 'default'}
         />
         <StatCard
-          label="Budget remaining"
-          value={remainingBudget != null ? formatMoney(remainingBudget, trip.base_currency) : 'Not set'}
-          tone={remainingBudget != null && remainingBudget < 0n ? 'destructive' : undefined}
+          label="Budget left"
+          value={remaining != null ? formatMoney(remaining, currency) : 'No budget set'}
+          icon={PiggyBank}
+          tone={remaining != null && remaining < BigInt(0) ? 'destructive' : 'default'}
+          hint={budgetUsedPct != null ? `${budgetUsedPct}% of the budget used` : 'Set one in Settings'}
+          hintTone={budgetUsedPct != null && budgetUsedPct >= 90 ? 'destructive' : undefined}
         />
         <StatCard
           label="Estimate per person"
-          value={estimatePerPerson != null ? formatMoney(estimatePerPerson, trip.base_currency) : 'Not set'}
-          hint={estimateHint}
-          hintTone={estimatePerPerson != null && myConsumed > estimatePerPerson ? 'destructive' : undefined}
+          value={estimate != null ? formatMoney(estimate, currency) : 'Not set'}
+          icon={Target}
+          tone="accent"
+          hint={estimate != null ? `Your share so far: ${formatMoney(myShare, currency)}` : 'Set one in Settings'}
+          hintTone={estimate != null && myShare > estimate ? 'destructive' : undefined}
         />
-      </div>
+      </section>
+
+      {budgetUsedPct != null && (
+        <div>
+          <div className="mb-1 flex justify-between text-xs text-muted-foreground">
+            <span>Budget used</span>
+            <span className="tabular">{`${formatMoney(total, currency)} of ${formatMoney(budget ?? 0, currency)}`}</span>
+          </div>
+          <div
+            className="h-2 overflow-hidden rounded-full bg-muted"
+            role="progressbar"
+            aria-label="Budget used"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.min(budgetUsedPct, 100)}
+          >
+            <div
+              className={budgetUsedPct >= 100 ? 'h-full bg-destructive' : budgetUsedPct >= 90 ? 'h-full bg-accent' : 'h-full bg-success'}
+              style={{ width: `${Math.min(budgetUsedPct, 100)}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader><CardTitle>Recent expenses</CardTitle></CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            {recentExpenses.length === 0 && <p className="text-sm text-muted-foreground">No expenses logged yet.</p>}
-            {recentExpenses.map((e: any) => (
-              <div key={e.id} className="flex items-center justify-between border-b border-border pb-2 last:border-0 last:pb-0">
-                <div>
-                  <p className="text-sm font-medium text-foreground">{e.title}</p>
-                  <p className="text-xs text-muted-foreground">{`${e.category} · ${formatDateIST(e.expense_at)}`}</p>
-                </div>
-                <span className="font-medium">{formatMoney(e.amount_minor_units, trip.base_currency)}</span>
-              </div>
-            ))}
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Receipt className="h-4 w-4 text-accent" aria-hidden="true" /> Recent expenses
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {expenses.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No expenses yet.</p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {expenses.slice(0, 5).map((e) => (
+                  <li key={e.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-foreground">{e.title}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {`${categoryLabel(e.category)} · ${formatDateIST(e.expense_at)} · paid by ${e.payer?.display_name ?? nameOf(e.paid_by)}`}
+                      </p>
+                    </div>
+                    <span className="tabular shrink-0 font-semibold">{formatMoney(e.amount_minor_units, currency)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>Upcoming itinerary stops</CardTitle></CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            {upcomingStops.length === 0 && <p className="text-sm text-muted-foreground">No upcoming stops planned.</p>}
-            {upcomingStops.map((s: any) => (
-              <div key={s.id} className="flex items-center justify-between border-b border-border pb-2 last:border-0 last:pb-0">
-                <p className="text-sm font-medium text-foreground">{s.place_name}</p>
-                <span className="text-xs text-muted-foreground">
-                  {s.arrival_at ? formatDateTimeIST(s.arrival_at) : '—'}
-                </span>
-              </div>
-            ))}
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <MapPin className="h-4 w-4 text-accent" aria-hidden="true" /> {upcoming.length > 0 ? 'Upcoming stops' : 'Route'}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {shownStops.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No stops planned yet.</p>
+            ) : (
+              <ol className="relative ml-2 border-l-2 border-dashed border-border">
+                {shownStops.map((s) => (
+                  <li key={s.id} className="relative pb-3 pl-5 last:pb-0">
+                    <span className="absolute -left-[7px] top-1.5 h-3 w-3 rounded-full border-2 border-card bg-accent" aria-hidden="true" />
+                    <p className="text-sm font-medium text-foreground">{s.place_name}</p>
+                    <p className="text-xs text-muted-foreground">{s.arrival_at ? `Arrive ${formatDateTimeIST(s.arrival_at)}` : 'No time set'}</p>
+                  </li>
+                ))}
+              </ol>
+            )}
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>Outstanding balances</CardTitle></CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            {Object.values(balances).map((b: any) => {
-              const member = members.find((m: any) => m.user_id === b.userId);
-              return (
-                <div key={b.userId} className="flex items-center justify-between text-sm">
-                  <span>{member?.profile?.display_name ?? 'Unknown'}</span>
-                  <span className={b.netBalance >= 0n ? 'text-success' : 'text-destructive'}>
-                    {b.netBalance >= 0n ? '+' : ''}{formatMoney(b.netBalance, trip.base_currency)}
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Users className="h-4 w-4 text-accent" aria-hidden="true" /> Balances
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y divide-border">
+              {Object.values(balances).map((b) => (
+                <li key={b.userId} className="flex items-center justify-between py-2.5 text-sm">
+                  <span>{nameOf(b.userId)}</span>
+                  <span
+                    className={`tabular font-medium ${b.netBalance > BigInt(0) ? 'text-success' : b.netBalance < BigInt(0) ? 'text-destructive' : 'text-muted-foreground'}`}
+                  >
+                    {b.netBalance === BigInt(0)
+                      ? 'Settled'
+                      : `${b.netBalance > BigInt(0) ? 'Gets' : 'Owes'} ${formatMoney(b.netBalance < BigInt(0) ? -b.netBalance : b.netBalance, currency)}`}
                   </span>
-                </div>
-              );
-            })}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-xs text-muted-foreground">{`${activeMembers.length} of ${members.length} members are still on the trip.`}</p>
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>Recent activity</CardTitle></CardHeader>
-          <CardContent className="flex flex-col gap-2">
-            {activity.length === 0 && <p className="text-sm text-muted-foreground">No activity yet.</p>}
-            {activity.map((a: any) => (
-              <div key={a.id} className="text-sm text-muted-foreground">
-                <span className="text-foreground">{a.summary}</span>
-                <span className="ml-2 text-xs">{formatDateTimeIST(a.created_at)}</span>
-              </div>
-            ))}
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Activity className="h-4 w-4 text-accent" aria-hidden="true" /> Recent activity
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {activity.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No activity yet.</p>
+            ) : (
+              <ul className="flex flex-col gap-2.5">
+                {activity.map((a) => (
+                  <li key={a.id} className="text-sm">
+                    <p className="text-foreground">{a.summary}</p>
+                    <p className="text-xs text-muted-foreground">{formatDateTimeIST(a.created_at)}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
           </CardContent>
         </Card>
       </div>
     </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  tone,
-  hint,
-  hintTone,
-}: {
-  label: string;
-  value: string;
-  tone?: 'success' | 'destructive';
-  hint?: string;
-  hintTone?: 'destructive';
-}) {
-  return (
-    <Card>
-      <CardContent className="pt-5">
-        <p className="text-sm text-muted-foreground">{label}</p>
-        <p className={`mt-1 text-xl font-bold ${tone === 'success' ? 'text-success' : tone === 'destructive' ? 'text-destructive' : 'text-foreground'}`}>
-          {value}
-        </p>
-        {hint && (
-          <p className={`mt-1 text-xs ${hintTone === 'destructive' ? 'text-destructive' : 'text-muted-foreground'}`}>
-            {hint}
-          </p>
-        )}
-      </CardContent>
-    </Card>
   );
 }

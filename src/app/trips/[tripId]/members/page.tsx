@@ -1,12 +1,9 @@
-import { getTripWithMembers, getCurrentUser, getMyMembership } from '@/lib/data/trips';
+import { requireTripAccess } from '@/lib/data/trips';
 import { createClient } from '@/lib/supabase/server';
 import MembersView from '@/components/trip/members-view';
 
 export default async function MembersPage({ params }: { params: { tripId: string } }) {
-  const { trip, members } = (await getTripWithMembers(params.tripId))!;
-  const user = await getCurrentUser();
-  const membership = await getMyMembership(params.tripId);
-  const isActive = membership?.status === 'active';
+  const { userId, members, isAdmin, isActive, isClosed } = await requireTripAccess(params.tripId);
 
   const supabase = createClient();
   const { data: invites } = await supabase
@@ -16,16 +13,17 @@ export default async function MembersPage({ params }: { params: { tripId: string
     .eq('revoked', false)
     .order('created_at', { ascending: false })
     .limit(1);
+  const inviteCode = (invites?.[0] as { code: string } | undefined)?.code ?? null;
 
   return (
     <MembersView
       tripId={params.tripId}
       members={members}
-      isAdmin={isActive && membership?.role === 'admin'}
-      canInvite={isActive && trip.status !== 'closed'}
-      isClosed={trip.status === 'closed'}
-      currentUserId={user?.id ?? ''}
-      inviteCode={invites?.[0]?.code ?? null}
+      isAdmin={isAdmin}
+      canInvite={isActive && !isClosed}
+      isClosed={isClosed}
+      currentUserId={userId}
+      inviteCode={inviteCode}
     />
   );
 }

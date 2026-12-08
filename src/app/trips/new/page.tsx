@@ -174,7 +174,7 @@ export default function NewTripPage() {
                   against your plan. It never changes who owes whom.
                 </p>
               </div>
-              {error && <p className="text-sm text-destructive">{error}</p>}
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             </CardContent>
             <CardFooter>
               <Button type="submit" variant="accent" disabled={pending} className="w-full">

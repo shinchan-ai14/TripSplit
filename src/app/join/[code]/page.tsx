@@ -32,7 +32,7 @@ export default function JoinByCodePage({ params }: { params: { code: string } })
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted px-4">
+    <main id="main-content" className="flex min-h-screen items-center justify-center bg-muted px-4">
       <Card className="w-full max-w-sm text-center">
         <CardHeader>
           <CardTitle>Join trip</CardTitle>
@@ -42,7 +42,7 @@ export default function JoinByCodePage({ params }: { params: { code: string } })
         </CardHeader>
         <CardContent>
           {error ? (
-            <p className="text-sm text-destructive">{error}</p>
+            <p role="alert" className="text-sm text-destructive">{error}</p>
           ) : (
             <p className="text-sm text-muted-foreground">
               You will be added from now on, so you are not charged for expenses from before you joined.
@@ -58,6 +58,6 @@ export default function JoinByCodePage({ params }: { params: { code: string } })
           </Button>
         </CardFooter>
       </Card>
-    </div>
+    </main>
   );
 }

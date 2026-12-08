@@ -10,6 +10,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Logo } from '@/components/logo';
+import ThemeToggle from '@/components/theme-toggle';
 import {
   ArrowRight, Bike, Bus, Car, CheckCircle2, Footprints, Info, Landmark, List,
   Map as MapIcon, Plane, Train, Utensils,
@@ -25,14 +27,15 @@ export default function DemoView({ data }: { data: DemoData }) {
   const [view, setView] = useState<'list' | 'map'>('list');
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-40 border-b border-border bg-card">
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-40 border-b border-border bg-card/80 backdrop-blur">
         <div className="container flex h-14 items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Link href="/" className="text-lg font-bold text-primary">TripSplit</Link>
+            <Logo />
             <Badge variant="accent">Demo</Badge>
           </div>
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <Button asChild variant="ghost" size="sm">
               <Link href="/login">Log in</Link>
             </Button>
@@ -53,7 +56,7 @@ export default function DemoView({ data }: { data: DemoData }) {
         </div>
       </div>
 
-      <main className="container flex flex-col gap-6 py-6">
+      <main id="main-content" className="container flex flex-col gap-6 py-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-foreground">{data.trip.name}</h1>
@@ -85,7 +88,7 @@ export default function DemoView({ data }: { data: DemoData }) {
                 <li key={step.title}>
                   <Card>
                     <CardContent className="flex gap-3 pt-5">
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center bg-brand rounded-full text-xs font-bold text-white">
                         {i + 1}
                       </div>
                       <div className="min-w-0">
@@ -177,7 +180,7 @@ export default function DemoView({ data }: { data: DemoData }) {
                     <div key={s.id}>
                       <Card>
                         <CardContent className="flex gap-3 pt-5">
-                          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                          <div className="flex h-7 w-7 shrink-0 items-center justify-center bg-brand rounded-full text-xs font-bold text-white">
                             {i + 1}
                           </div>
                           <div className="min-w-0 flex-1">
@@ -273,7 +276,7 @@ export default function DemoView({ data }: { data: DemoData }) {
                 {data.people.map((p) => (
                   <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3 last:border-0 last:pb-0">
                     <div className="flex items-center gap-3">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-medium text-primary-foreground">
+                      <div className="flex h-9 w-9 items-center justify-center bg-brand rounded-full text-sm font-medium text-white">
                         {p.name.charAt(0)}
                       </div>
                       <div>

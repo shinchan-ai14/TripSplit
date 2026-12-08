@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { requestPasswordReset } from '../actions';
 import { Button } from '@/components/ui/button';
+import { Logo } from '@/components/logo';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
@@ -22,12 +23,10 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted px-4">
+    <div className="flex w-full justify-center">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <Link href="/" className="mb-2 text-lg font-semibold text-primary">
-            TripSplit
-          </Link>
+          <Logo className="mb-3 lg:hidden" />
           <CardTitle>Reset your password</CardTitle>
           <CardDescription>We&apos;ll email you a link to set a new password.</CardDescription>
         </CardHeader>
@@ -38,7 +37,7 @@ export default function ResetPasswordPage() {
               <Input id="email" name="email" type="email" required autoComplete="email" />
             </div>
             {message && (
-              <p className={`text-sm ${message.type === 'error' ? 'text-destructive' : 'text-success'}`}>
+              <p role={message.type === 'error' ? 'alert' : 'status'} className={`text-sm ${message.type === 'error' ? 'text-destructive' : 'text-success'}`}>
                 {message.text}
               </p>
             )}

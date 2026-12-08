@@ -41,7 +41,7 @@ export default function JoinTripForm() {
           onChange={(e) => setCode(e.target.value)}
           autoFocus
         />
-        {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
+        {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
         <DialogFooter>
           <Button onClick={handleJoin} disabled={pending || !code.trim()} variant="accent">
             {pending ? 'Joining…' : 'Join trip'}

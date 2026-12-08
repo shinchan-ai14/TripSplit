@@ -98,7 +98,7 @@ export default function TripActions({
                   : 'This closes the trip. Everyone will see the final analytics and settlement plan. You can reopen the trip later from Settings.'}
             </DialogDescription>
           </DialogHeader>
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setMode(null)} disabled={isPending}>
               Cancel

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { signUp } from '../actions';
 import { Button } from '@/components/ui/button';
+import { Logo } from '@/components/logo';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
@@ -27,12 +28,10 @@ export default function SignupPage({ searchParams }: { searchParams?: { next?: s
   const loginHref = next ? `/login?next=${encodeURIComponent(next)}` : '/login';
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted px-4">
+    <div className="flex w-full justify-center">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <Link href="/" className="mb-2 text-lg font-semibold text-primary">
-            TripSplit
-          </Link>
+          <Logo className="mb-3 lg:hidden" />
           <CardTitle>Create your account</CardTitle>
           <CardDescription>Start planning trips and splitting costs fairly.</CardDescription>
         </CardHeader>
@@ -63,7 +62,11 @@ export default function SignupPage({ searchParams }: { searchParams?: { next?: s
                 />
                 <p className="text-xs text-muted-foreground">At least 8 characters.</p>
               </div>
-              {error && <p className="text-sm text-destructive">{error}</p>}
+              {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
               <Button type="submit" disabled={pending} className="mt-1">
                 {pending ? 'Creating account…' : 'Create account'}
               </Button>

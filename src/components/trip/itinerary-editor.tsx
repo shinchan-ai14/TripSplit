@@ -338,7 +338,7 @@ export default function ItineraryEditor({
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Itinerary and route</h1>
+          <h2 className="text-xl font-bold text-foreground">Itinerary and route</h2>
           <p className="text-sm text-muted-foreground">Trip dates: {tripRange}. Stop times must fall within these dates.</p>
         </div>
         <div className="flex items-center gap-2">
@@ -518,7 +518,7 @@ export default function ItineraryEditor({
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
               />
             </div>
-            {formError && <p className="text-sm text-destructive">{formError}</p>}
+            {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={isPending}>
@@ -588,7 +588,7 @@ function SortableStopCard({
             <GripVertical className="h-5 w-5" />
           </button>
         )}
-        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center bg-brand rounded-full text-xs font-bold text-white">
           {index + 1}
         </div>
         <div className="min-w-0 flex-1">

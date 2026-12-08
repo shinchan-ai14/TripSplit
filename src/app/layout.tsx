@@ -6,7 +6,19 @@ import './globals.css';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 
+function siteUrl(): URL | undefined {
+  const raw = process.env.NEXT_PUBLIC_APP_URL ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '');
+  try {
+    return raw ? new URL(raw) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// The tab icon (icon.png, apple-icon.png, favicon.ico) and the link preview
+// (opengraph-image.png) are picked up automatically from src/app/.
 export const metadata: Metadata = {
+  metadataBase: siteUrl(),
   title: {
     default: 'TripSplit: Plan together. Travel together. Split fairly.',
     template: '%s | TripSplit',
@@ -14,6 +26,12 @@ export const metadata: Metadata = {
   description:
     'Collaborative group trip planning with multi-stop routes, shared expenses and a fair, minimal settlement at the end.',
   applicationName: 'TripSplit',
+  openGraph: {
+    title: 'TripSplit',
+    description: 'Share the journey, split the cost. Group trip planning with fair, automatic settlement.',
+    siteName: 'TripSplit',
+    type: 'website',
+  },
 };
 
 export const viewport: Viewport = {

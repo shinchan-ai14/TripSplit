@@ -12,7 +12,6 @@
  * message, or { success: true }.
  */
 
-import { randomBytes } from 'crypto';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
@@ -27,57 +26,26 @@ import {
   tripSettingsSchema,
 } from '@/lib/validations';
 import { decimalToMinorUnits, formatMoney } from '@/lib/money';
-import { computeSplit } from '@/lib/split';
-import { isEligible } from '@/lib/membership';
-import { formatTripDate, isWithinTrip, todayIST, tripStartMs } from '@/lib/time';
+import { formatTripDate, todayIST, tripStartMs } from '@/lib/time';
+import { ActionError, cleanDbError, firstIssue, runSafely } from '@/lib/action-errors';
+import { generateJoinCode } from '@/lib/join-code';
+import {
+  insertionIndex,
+  maxPayment,
+  resolveExpense,
+  stopColumns,
+  stopDateError,
+  type ResolvedExpense,
+  type TripMemberWindow,
+} from '@/lib/trip-rules';
 import { computeTripBalances } from '@/lib/data/trips';
 
 type ActionResult = { error?: string; success?: boolean };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** An error whose message is safe and useful to show to the user. */
-class ActionError extends Error {}
-
-/** Turn a database error into a message a person can act on. */
-function cleanDbError(message: string | undefined): string {
-  if (!message) return 'Something went wrong. Please try again.';
-  // Our own database checks raise "CODE: readable message".
-  const own = message.match(/^[A-Z_]+: ([\s\S]+)$/);
-  if (own && own[1]) return own[1].charAt(0).toUpperCase() + own[1].slice(1) + '.';
-  if (message.includes('duplicate key')) return 'Someone else changed this at the same time. Refresh the page and try again.';
-  if (message.includes('row-level security')) return 'You do not have permission to do that.';
-  if (message.includes('violates check constraint')) return 'Some of the values are not allowed. Check the form and try again.';
-  if (message.includes('violates foreign key')) return 'That item no longer exists. Refresh the page and try again.';
-  return 'Something went wrong. Please try again.';
-}
-
-function firstIssue(error: { issues: { message: string }[] }): string {
-  return error.issues[0]?.message ?? 'Check the form and try again.';
-}
-
-async function guard(fn: () => Promise<ActionResult>): Promise<ActionResult> {
-  try {
-    return await fn();
-  } catch (e) {
-    if (e instanceof ActionError) return { error: e.message };
-    console.error('[TripSplit action failed]', e);
-    return { error: 'Something went wrong. Please try again.' };
-  }
-}
-
-/**
- * A hard-to-guess join code such as "K7QM-R2XD": 8 characters from a
- * 32-letter alphabet (about 40 bits) from the cryptographic random generator.
- * The old version used Math.random, which is predictable. 0/O and 1/I are
- * left out so codes are easy to read aloud.
- */
-function generateJoinCode(): string {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 characters, so % 32 has no bias
-  const bytes = randomBytes(8);
-  let code = '';
-  for (let i = 0; i < bytes.length; i++) code += alphabet[bytes[i] % alphabet.length];
-  return `${code.slice(0, 4)}-${code.slice(4)}`;
+function guard(fn: () => Promise<ActionResult>): Promise<ActionResult> {
+  return runSafely(fn);
 }
 
 interface TripRow {
@@ -136,10 +104,6 @@ async function loadTrip(
     throw new ActionError('This trip is closed. An admin can reopen it from Settings to make changes.');
   }
   return { supabase, userId: auth.user.id, isAdmin, trip: trip as TripRow };
-}
-
-function tripRangeText(trip: TripRow): string {
-  return `${formatTripDate(trip.start_date)} and ${formatTripDate(trip.end_date)}`;
 }
 
 async function logActivity(ctx: TripContext, actionType: string, summary: string) {
@@ -213,8 +177,9 @@ export async function createTrip(input: unknown): Promise<ActionResult> {
         { trip_id: trip.id, stop_order: 1, place_name: d.destination, stop_type: 'destination', created_by: userId },
       ])
       .select('id, stop_order');
-    const first = (stops ?? []).find((s: any) => s.stop_order === 0);
-    const last = (stops ?? []).find((s: any) => s.stop_order === 1);
+    const createdStops = (stops ?? []) as { id: string; stop_order: number }[];
+    const first = createdStops.find((s) => s.stop_order === 0);
+    const last = createdStops.find((s) => s.stop_order === 1);
     if (first && last) {
       await supabase.from('route_legs').insert({
         trip_id: trip.id,
@@ -438,44 +403,6 @@ export async function setMemberRole(tripId: string, userId: string, role: string
 // ---------------------------------------------------------------------------
 // Itinerary
 // ---------------------------------------------------------------------------
-function stopDateError(arrivalAt: string | null | undefined, departureAt: string | null | undefined, trip: TripRow): string | null {
-  const range = tripRangeText(trip);
-  if (arrivalAt && !isWithinTrip(arrivalAt, trip.start_date, trip.end_date)) {
-    return `Arrival must be between ${range}, the trip dates.`;
-  }
-  if (departureAt && !isWithinTrip(departureAt, trip.start_date, trip.end_date)) {
-    return `Departure must be between ${range}, the trip dates.`;
-  }
-  if (arrivalAt && departureAt && Date.parse(departureAt) < Date.parse(arrivalAt)) {
-    return 'Departure cannot be before arrival.';
-  }
-  return null;
-}
-
-function stopColumns(s: {
-  placeName: string;
-  address: string;
-  latitude?: number | null;
-  longitude?: number | null;
-  arrivalAt?: string | null;
-  departureAt?: string | null;
-  notes: string;
-}) {
-  const arrival = s.arrivalAt ? new Date(s.arrivalAt).toISOString() : null;
-  const departure = s.departureAt ? new Date(s.departureAt).toISOString() : null;
-  return {
-    place_name: s.placeName,
-    address: s.address || null,
-    latitude: s.latitude ?? null,
-    longitude: s.longitude ?? null,
-    arrival_at: arrival,
-    departure_at: departure,
-    duration_minutes:
-      arrival && departure ? Math.round((Date.parse(departure) - Date.parse(arrival)) / 60000) : null,
-    notes: s.notes || null,
-  };
-}
-
 /**
  * Add a stop.
  *  position: 'start', 'end', or the id of the stop to insert after.
@@ -512,14 +439,8 @@ export async function addStop(
     if (rows.length >= 50) return { error: 'A trip can have at most 50 stops.' };
     const ordered = rows.map((r) => r.id);
 
-    let index: number;
-    if (position === 'start') index = 0;
-    else if (position === 'end') index = ordered.length;
-    else {
-      const i = ordered.indexOf(position);
-      if (i === -1) return { error: 'The route changed while you were editing. Refresh the page and try again.' };
-      index = i + 1;
-    }
+    const index = insertionIndex(ordered, typeof position === 'string' ? position : 'end');
+    if (index === -1) return { error: 'The route changed while you were editing. Refresh the page and try again.' };
 
     const maxOrder = rows.reduce((m, r) => Math.max(m, r.stop_order), -1);
     const { data: createdStop, error } = await ctx.supabase
@@ -661,117 +582,33 @@ export async function setLegTravelMode(tripId: string, legId: string, travelMode
 // ---------------------------------------------------------------------------
 // Expenses
 // ---------------------------------------------------------------------------
-interface BuiltExpense {
-  row: {
-    title: string;
-    amount_minor_units: string;
-    category: string;
-    expense_at: string;
-    paid_by: string;
-    split_type: 'equal' | 'exact';
-    description: string | null;
-    is_fixed_cost: boolean;
-  };
-  splits: { user_id: string; share_minor_units: string; is_historical_override: boolean }[];
-}
-
-/**
- * Validate an expense and work out its splits on the server. The browser's
- * share calculations are never trusted.
- *  - The date must fall inside the trip.
- *  - The payer and everyone in the split must be trip members.
- *  - Anyone who was not on the trip at that moment (joined later, or had
- *    already left) can only be included by an admin; the split row is then
- *    flagged as an admin override.
- */
-async function buildExpense(ctx: TripContext, input: unknown): Promise<BuiltExpense | { error: string }> {
+/** Load the trip's members and run the shared expense rules (src/lib/trip-rules.ts). */
+async function buildExpense(ctx: TripContext, input: unknown): Promise<ResolvedExpense | { error: string }> {
   const parsed = expenseInputSchema.safeParse(input);
   if (!parsed.success) return { error: firstIssue(parsed.error) };
-  const d = parsed.data;
-  const currency = ctx.trip.base_currency;
-
-  const amountMinor = decimalToMinorUnits(d.amount);
-  if (amountMinor <= BigInt(0)) return { error: 'The amount must be more than zero.' };
-  if (amountMinor > MAX_AMOUNT_MINOR) return { error: 'That amount is too large.' };
-  const expenseAt = new Date(d.expenseAt).toISOString();
-  if (!isWithinTrip(expenseAt, ctx.trip.start_date, ctx.trip.end_date)) {
-    return { error: `The expense date must be between ${tripRangeText(ctx.trip)}, the trip dates.` };
-  }
 
   const { data: memberRows } = await ctx.supabase
     .from('trip_members')
     .select('user_id, joined_at, left_at, profile:profiles(display_name)')
     .eq('trip_id', ctx.trip.id);
-  const members = (memberRows ?? []) as any[];
-  const byId = new Map<string, any>(members.map((m) => [m.user_id as string, m]));
-  const nameOf = (id: string): string => {
-    const p = byId.get(id)?.profile;
-    const name = Array.isArray(p) ? p[0]?.display_name : p?.display_name;
-    return typeof name === 'string' && name ? name : 'That person';
+
+  type Row = {
+    user_id: string;
+    joined_at: string;
+    left_at: string | null;
+    profile: { display_name: string } | { display_name: string }[] | null;
   };
-  const windowOf = (id: string) => {
-    const m = byId.get(id);
-    return m ? { user_id: m.user_id as string, joined_at: m.joined_at as string, left_at: (m.left_at as string | null) ?? null } : null;
-  };
+  const members: TripMemberWindow[] = ((memberRows ?? []) as Row[]).map((m) => {
+    const profile = Array.isArray(m.profile) ? m.profile[0] : m.profile;
+    return { user_id: m.user_id, joined_at: m.joined_at, left_at: m.left_at, name: profile?.display_name ?? '' };
+  });
 
-  const payer = windowOf(d.paidBy);
-  if (!payer) return { error: 'The person who paid must be a member of this trip.' };
-  if (!isEligible(payer, expenseAt) && !ctx.isAdmin) {
-    return { error: `${nameOf(d.paidBy)} was not on the trip at that time. Only an admin can record a payment by them then.` };
-  }
-
-  let shares: Record<string, bigint>;
-  if (d.splitType === 'equal') {
-    const ids = Array.from(new Set(d.participantIds));
-    if (ids.length === 0) return { error: 'Choose at least one person to split this with.' };
-    shares = computeSplit('equal', amountMinor, ids);
-  } else {
-    const allocations: Record<string, bigint> = {};
-    for (const a of d.allocations) {
-      const v = decimalToMinorUnits(a.amount);
-      if (v > BigInt(0)) allocations[a.userId] = (allocations[a.userId] ?? BigInt(0)) + v;
-    }
-    if (Object.keys(allocations).length === 0) return { error: 'Enter an amount for at least one person.' };
-    const total = Object.values(allocations).reduce((sum, v) => sum + v, BigInt(0));
-    if (total !== amountMinor) {
-      return {
-        error: `The amounts add up to ${formatMoney(total, currency)}, but the expense is ${formatMoney(amountMinor, currency)}. They must match exactly.`,
-      };
-    }
-    shares = computeSplit('exact', amountMinor, [], allocations);
-  }
-
-  const overrides = new Set<string>();
-  for (const id of Object.keys(shares)) {
-    const w = windowOf(id);
-    if (!w) return { error: 'Everyone in the split must be a member of this trip.' };
-    if (!isEligible(w, expenseAt)) {
-      if (!ctx.isAdmin) {
-        return {
-          error: `${nameOf(id)} was not on the trip at that time, so they cannot be included. Only an admin can add someone to an expense from before they joined or after they left.`,
-        };
-      }
-      overrides.add(id);
-    }
-  }
-
-  return {
-    row: {
-      title: d.title,
-      amount_minor_units: amountMinor.toString(),
-      category: d.category,
-      expense_at: expenseAt,
-      paid_by: d.paidBy,
-      split_type: d.splitType,
-      description: d.description || null,
-      is_fixed_cost: d.isFixedCost,
-    },
-    splits: Object.entries(shares).map(([user_id, share]) => ({
-      user_id,
-      share_minor_units: share.toString(),
-      is_historical_override: overrides.has(user_id),
-    })),
-  };
+  return resolveExpense(parsed.data, {
+    trip: ctx.trip,
+    currency: ctx.trip.base_currency,
+    members,
+    callerIsAdmin: ctx.isAdmin,
+  });
 }
 
 export async function createExpense(tripId: string, input: unknown): Promise<ActionResult> {
@@ -916,11 +753,9 @@ export async function recordSettlementPayment(tripId: string, input: unknown): P
     const from = balances[d.fromUserId];
     const to = balances[d.toUserId];
     if (!from || !to) return { error: 'Both people must be members of this trip.' };
-    const owes = from.netBalance < BigInt(0) ? -from.netBalance : BigInt(0);
-    const owed = to.netBalance > BigInt(0) ? to.netBalance : BigInt(0);
-    if (owes === BigInt(0)) return { error: 'The payer does not owe anything right now.' };
-    if (owed === BigInt(0)) return { error: 'The receiver is not owed anything right now.' };
-    const limit = owes < owed ? owes : owed;
+    if (from.netBalance >= BigInt(0)) return { error: 'The payer does not owe anything right now.' };
+    if (to.netBalance <= BigInt(0)) return { error: 'The receiver is not owed anything right now.' };
+    const limit = maxPayment(from.netBalance, to.netBalance);
     if (amountMinor > limit) {
       return { error: `That is more than is outstanding. The most this payment can be is ${formatMoney(limit, currency)}.` };
     }

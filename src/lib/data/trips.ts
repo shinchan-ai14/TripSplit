@@ -1,144 +1,201 @@
 import 'server-only';
+import { cache } from 'react';
+import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { computeBalances, type MemberBalance } from '@/lib/balances';
 import { simplifyDebts, type Transfer } from '@/lib/settlement';
+import { isActiveMember, isAdmin } from '@/lib/permissions';
+import type {
+  ActivityLog,
+  Expense,
+  ExpenseSplit,
+  Profile,
+  RouteLeg,
+  RouteStop,
+  SettlementPayment,
+  Trip,
+  TripMember,
+} from '@/lib/types';
 
-export async function getCurrentUser() {
+/*
+ * Read-only data access for Server Components. Every function is wrapped in
+ * React's cache(), so a page and its layout can ask for the same data and it
+ * is only fetched once per request. Row level security in the database
+ * decides what each user can read; these functions never use the service key.
+ */
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type MemberWithProfile = TripMember & { profile: Pick<Profile, 'display_name' | 'avatar_url'> | null };
+export type ExpenseWithPayer = Expense & { payer: Pick<Profile, 'display_name'> | null };
+export type ActivityWithActor = ActivityLog & { actor: Pick<Profile, 'display_name'> | null };
+export type TripSummary = Trip & { myRole: TripMember['role']; myStatus: TripMember['status'] };
+
+export const getCurrentUser = cache(async () => {
   const supabase = createClient();
   const { data } = await supabase.auth.getUser();
   return data.user;
-}
+});
 
-export async function getCurrentProfile() {
-  const supabase = createClient();
+export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
   const user = await getCurrentUser();
   if (!user) return null;
-  const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single();
-  return data;
-}
-
-export async function getMyTrips() {
   const supabase = createClient();
+  const { data } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
+  return (data as Profile | null) ?? null;
+});
+
+export const getMyTrips = cache(async (): Promise<TripSummary[]> => {
   const user = await getCurrentUser();
   if (!user) return [];
-
-  const { data: memberships } = await supabase
-    .from('trip_members')
-    .select('trip_id, role, status, joined_at, left_at, trips(*)')
-    .eq('user_id', user.id);
-
-  return (memberships ?? [])
-    .filter((m: any) => m.trips)
-    .map((m: any) => ({ ...m.trips, myRole: m.role, myStatus: m.status }));
-}
-
-export async function getTripWithMembers(tripId: string) {
   const supabase = createClient();
-  const { data: trip } = await supabase.from('trips').select('*').eq('id', tripId).single();
-  if (!trip) return null;
-
-  const { data: members } = await supabase
-    .from('trip_members')
-    .select('*, profile:profiles(*)')
-    .eq('trip_id', tripId)
-    .order('joined_at', { ascending: true });
-
-  return { trip, members: members ?? [] };
-}
-
-export async function getMyMembership(tripId: string) {
-  const supabase = createClient();
-  const user = await getCurrentUser();
-  if (!user) return null;
   const { data } = await supabase
     .from('trip_members')
-    .select('*')
-    .eq('trip_id', tripId)
-    .eq('user_id', user.id)
-    .maybeSingle();
-  return data;
+    .select('role, status, trips(*)')
+    .eq('user_id', user.id);
+
+  type Row = { role: TripMember['role']; status: TripMember['status']; trips: Trip | Trip[] | null };
+  return ((data ?? []) as Row[]).flatMap((row) => {
+    const trip = Array.isArray(row.trips) ? row.trips[0] : row.trips;
+    return trip ? [{ ...trip, myRole: row.role, myStatus: row.status }] : [];
+  });
+});
+
+export const getTripWithMembers = cache(
+  async (tripId: string): Promise<{ trip: Trip; members: MemberWithProfile[] } | null> => {
+    if (!UUID_RE.test(tripId)) return null;
+    const supabase = createClient();
+    const { data: trip } = await supabase.from('trips').select('*').eq('id', tripId).maybeSingle();
+    if (!trip) return null;
+
+    const { data: members } = await supabase
+      .from('trip_members')
+      .select('*, profile:profiles(display_name, avatar_url)')
+      .eq('trip_id', tripId)
+      .order('joined_at', { ascending: true });
+
+    return { trip: trip as Trip, members: (members ?? []) as MemberWithProfile[] };
+  }
+);
+
+export const getMyMembership = cache(async (tripId: string): Promise<TripMember | null> => {
+  const user = await getCurrentUser();
+  const data = await getTripWithMembers(tripId);
+  if (!user || !data) return null;
+  return data.members.find((m) => m.user_id === user.id) ?? null;
+});
+
+export interface TripAccess {
+  userId: string;
+  trip: Trip;
+  members: MemberWithProfile[];
+  membership: TripMember;
+  isAdmin: boolean;
+  isActive: boolean;
+  isClosed: boolean;
 }
 
-export async function getRouteStops(tripId: string) {
+/**
+ * Everything a trip page needs to decide what to show. Sends visitors who are
+ * not signed in to the login page, and shows "not found" for trips that do
+ * not exist or that the user is not a member of, so no trip data leaks.
+ */
+export const requireTripAccess = cache(async (tripId: string): Promise<TripAccess> => {
+  const user = await getCurrentUser();
+  if (!user) redirect('/login');
+  const data = await getTripWithMembers(tripId);
+  if (!data) notFound();
+  const membership = data.members.find((m) => m.user_id === user.id);
+  if (!membership) notFound();
+  return {
+    userId: user.id,
+    trip: data.trip,
+    members: data.members,
+    membership,
+    isAdmin: isAdmin(membership),
+    isActive: isActiveMember(membership),
+    isClosed: data.trip.status === 'closed',
+  };
+});
+
+export const getRouteStops = cache(async (tripId: string): Promise<RouteStop[]> => {
   const supabase = createClient();
   const { data } = await supabase
     .from('route_stops')
     .select('*')
     .eq('trip_id', tripId)
     .order('stop_order', { ascending: true });
-  return data ?? [];
-}
+  return (data ?? []) as RouteStop[];
+});
 
-export async function getRouteLegs(tripId: string) {
+export const getRouteLegs = cache(async (tripId: string): Promise<RouteLeg[]> => {
   const supabase = createClient();
   const { data } = await supabase.from('route_legs').select('*').eq('trip_id', tripId);
-  return data ?? [];
-}
+  return (data ?? []) as RouteLeg[];
+});
 
-export async function getExpensesWithSplits(tripId: string) {
-  const supabase = createClient();
-  const { data: expenses } = await supabase
-    .from('expenses')
-    .select('*, payer:profiles!expenses_paid_by_fkey(*)')
-    .eq('trip_id', tripId)
-    .order('expense_at', { ascending: false });
+export const getExpensesWithSplits = cache(
+  async (tripId: string): Promise<{ expenses: ExpenseWithPayer[]; splits: ExpenseSplit[] }> => {
+    const supabase = createClient();
+    const { data: expenseRows } = await supabase
+      .from('expenses')
+      .select('*, payer:profiles!expenses_paid_by_fkey(display_name)')
+      .eq('trip_id', tripId)
+      .order('expense_at', { ascending: false });
+    const expenses = (expenseRows ?? []) as ExpenseWithPayer[];
+    if (expenses.length === 0) return { expenses, splits: [] };
 
-  const expenseIds = (expenses ?? []).map((e: any) => e.id);
-  let splits: any[] = [];
-  if (expenseIds.length > 0) {
-    const { data } = await supabase
+    const { data: splitRows } = await supabase
       .from('expense_splits')
-      .select('*, profile:profiles(*)')
-      .in('expense_id', expenseIds);
-    splits = data ?? [];
+      .select('*')
+      .in(
+        'expense_id',
+        expenses.map((e) => e.id)
+      );
+    return { expenses, splits: (splitRows ?? []) as ExpenseSplit[] };
   }
-  return { expenses: expenses ?? [], splits };
-}
+);
 
-export async function getSettlementPayments(tripId: string) {
+export const getSettlementPayments = cache(async (tripId: string): Promise<SettlementPayment[]> => {
   const supabase = createClient();
   const { data } = await supabase.from('settlement_payments').select('*').eq('trip_id', tripId);
-  return data ?? [];
-}
+  return (data ?? []) as SettlementPayment[];
+});
 
-export async function getActivityLog(tripId: string, limit = 20) {
+export const getActivityLog = cache(async (tripId: string, limit = 20): Promise<ActivityWithActor[]> => {
   const supabase = createClient();
   const { data } = await supabase
     .from('activity_logs')
-    .select('*, actor:profiles(*)')
+    .select('*, actor:profiles(display_name)')
     .eq('trip_id', tripId)
     .order('created_at', { ascending: false })
     .limit(limit);
-  return data ?? [];
-}
+  return (data ?? []) as ActivityWithActor[];
+});
 
-/** Computes every member's live balance for a trip, from real DB rows. */
-export async function computeTripBalances(tripId: string): Promise<Record<string, MemberBalance>> {
-  const tripData = await getTripWithMembers(tripId);
-  const members = tripData?.members ?? [];
-  const { expenses, splits } = await getExpensesWithSplits(tripId);
-  const payments = await getSettlementPayments(tripId);
-
+/** Every member's live balance for a trip, computed from the real ledger rows. */
+export const computeTripBalances = cache(async (tripId: string): Promise<Record<string, MemberBalance>> => {
+  const [tripData, { expenses, splits }, payments] = await Promise.all([
+    getTripWithMembers(tripId),
+    getExpensesWithSplits(tripId),
+    getSettlementPayments(tripId),
+  ]);
   return computeBalances(
-    members.map((m: any) => m.user_id),
-    expenses.map((e: any) => ({ id: e.id, paid_by: e.paid_by, amount_minor_units: e.amount_minor_units })),
-    splits.map((s: any) => ({
-      expense_id: s.expense_id,
-      user_id: s.user_id,
-      share_minor_units: s.share_minor_units,
-    })),
-    payments.map((p: any) => ({
+    (tripData?.members ?? []).map((m) => m.user_id),
+    expenses.map((e) => ({ id: e.id, paid_by: e.paid_by, amount_minor_units: e.amount_minor_units })),
+    splits.map((s) => ({ expense_id: s.expense_id, user_id: s.user_id, share_minor_units: s.share_minor_units })),
+    payments.map((p) => ({
       from_user_id: p.from_user_id,
       to_user_id: p.to_user_id,
       amount_minor_units: p.amount_minor_units,
     }))
   );
-}
+});
 
-/** Computes the current minimal settlement plan from live balances. */
-export async function computeTripSettlement(tripId: string): Promise<Transfer[]> {
+/** The current minimal settlement plan, from live balances. */
+export const computeTripSettlement = cache(async (tripId: string): Promise<Transfer[]> => {
   const balances = await computeTripBalances(tripId);
   const net: Record<string, bigint> = {};
   for (const [id, b] of Object.entries(balances)) net[id] = b.netBalance;
   return simplifyDebts(net);
-}
+});

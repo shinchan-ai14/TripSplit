@@ -1,85 +1,129 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getCurrentUser, getCurrentProfile, getMyTrips, computeTripBalances, getExpensesWithSplits } from '@/lib/data/trips';
+import {
+  computeTripBalances,
+  getCurrentProfile,
+  getCurrentUser,
+  getExpensesWithSplits,
+  getMyTrips,
+  type TripSummary,
+} from '@/lib/data/trips';
 import { formatMoney, sumMinorUnits } from '@/lib/money';
-import { formatTripRange, tripPhase, TRIP_PHASE_BADGE, TRIP_PHASE_LABEL } from '@/lib/time';
+import { formatTripRange, tripPhase, TRIP_PHASE_BADGE, TRIP_PHASE_LABEL, type TripPhase } from '@/lib/time';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { StatCard } from '@/components/ui/stat-card';
 import AppHeader from '@/components/app-header';
-import { MapPin, Plus } from 'lucide-react';
 import JoinTripForm from '@/components/trip/join-trip-form';
+import { ArrowDownLeft, ArrowUpRight, ArrowRight, CalendarDays, Compass, Luggage, Plus } from 'lucide-react';
+
+export const metadata: Metadata = { title: 'Dashboard' };
+
+interface TripCardData extends TripSummary {
+  phase: TripPhase;
+  total: bigint;
+  myBalance: bigint;
+  expenseCount: number;
+}
+
+const ZERO = BigInt(0);
+// Upcoming and ongoing trips first, then ended-but-open, then closed.
+const PHASE_ORDER: Record<TripPhase, number> = { ongoing: 0, upcoming: 1, finished: 2, closed: 3 };
 
 export default async function DashboardPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
-  const profile = await getCurrentProfile();
-  const trips = await getMyTrips();
+  const [profile, trips] = await Promise.all([getCurrentProfile(), getMyTrips()]);
 
-  const tripsWithStats = await Promise.all(
-    trips.map(async (trip: any) => {
-      const { expenses } = await getExpensesWithSplits(trip.id);
-      const total = sumMinorUnits(expenses.map((e: any) => e.amount_minor_units));
-      const balances = await computeTripBalances(trip.id);
-      const myBalance = balances[user.id]?.netBalance ?? 0n;
-      return { ...trip, totalExpenses: total, myBalance, expenseCount: expenses.length };
+  const cards: TripCardData[] = await Promise.all(
+    trips.map(async (trip) => {
+      const [{ expenses }, balances] = await Promise.all([getExpensesWithSplits(trip.id), computeTripBalances(trip.id)]);
+      return {
+        ...trip,
+        phase: tripPhase(trip.status, trip.start_date, trip.end_date),
+        total: sumMinorUnits(expenses.map((e) => e.amount_minor_units)),
+        myBalance: balances[user.id]?.netBalance ?? ZERO,
+        expenseCount: expenses.length,
+      };
     })
   );
+  cards.sort((a, b) => PHASE_ORDER[a.phase] - PHASE_ORDER[b.phase] || a.start_date.localeCompare(b.start_date));
 
-  const active = tripsWithStats.filter((t) => t.status !== 'closed');
-  const closed = tripsWithStats.filter((t) => t.status === 'closed');
+  // Totals per currency, so INR and USD trips are never added together.
+  const owedToYou = new Map<string, bigint>();
+  const youOwe = new Map<string, bigint>();
+  for (const c of cards) {
+    if (c.myBalance > ZERO) owedToYou.set(c.base_currency, (owedToYou.get(c.base_currency) ?? ZERO) + c.myBalance);
+    if (c.myBalance < ZERO) youOwe.set(c.base_currency, (youOwe.get(c.base_currency) ?? ZERO) - c.myBalance);
+  }
+  const listTotals = (m: Map<string, bigint>) =>
+    m.size === 0 ? formatMoney(0, cards[0]?.base_currency ?? 'INR') : Array.from(m, ([cur, v]) => formatMoney(v, cur)).join(' + ');
+
+  const current = cards.filter((c) => c.phase !== 'closed');
+  const closed = cards.filter((c) => c.phase === 'closed');
+  const firstName = (profile?.display_name ?? '').split(' ')[0] || 'traveller';
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen">
       <AppHeader />
 
-      <main className="container py-8">
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Welcome back, {profile?.display_name ?? 'traveller'}</h1>
-            <p className="text-muted-foreground">Here is what is happening across your trips.</p>
-          </div>
-          <div className="flex gap-3">
-            <JoinTripForm />
-            <Button asChild variant="accent">
-              <Link href="/trips/new">
-                <Plus className="h-4 w-4" /> Create New Trip
-              </Link>
-            </Button>
-          </div>
-        </div>
-
-        {trips.length === 0 ? (
-          <Card className="py-16 text-center">
-            <CardContent>
-              <MapPin className="mx-auto mb-4 h-10 w-10 text-muted-foreground" />
-              <CardTitle className="mb-2">No trips yet</CardTitle>
-              <CardDescription className="mb-6">
-                Create your first trip or join one with an invite link or join code.
-              </CardDescription>
-              <Button asChild variant="accent">
-                <Link href="/trips/new">Create your first trip</Link>
+      <main id="main-content" className="container flex flex-col gap-8 py-8">
+        <section className="bg-brand relative overflow-hidden rounded-2xl px-6 py-8 text-white shadow-lifted sm:px-10">
+          <div className="bg-dots-light absolute inset-0" aria-hidden="true" />
+          <div className="bg-sunset absolute -right-24 -top-24 h-64 w-64 rounded-full opacity-40 blur-3xl" aria-hidden="true" />
+          <div className="relative flex flex-wrap items-end justify-between gap-6">
+            <div>
+              <p className="text-sm text-white/80">Welcome back</p>
+              <h1 className="mt-1 text-3xl font-bold">{`Hi ${firstName}, where to next?`}</h1>
+              <p className="mt-2 max-w-md text-white/80">
+                Plan the route, log costs as you go and settle up in a few taps.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <JoinTripForm />
+              <Button asChild variant="accent" size="lg">
+                <Link href="/trips/new">
+                  <Plus className="h-4 w-4" aria-hidden="true" /> Create a trip
+                </Link>
               </Button>
+            </div>
+          </div>
+        </section>
+
+        {cards.length > 0 && (
+          <section aria-label="Your totals" className="grid gap-4 sm:grid-cols-3">
+            <StatCard label="Your trips" value={String(cards.length)} icon={Luggage} hint={`${current.length} active or upcoming`} />
+            <StatCard label="Owed to you" value={listTotals(owedToYou)} icon={ArrowDownLeft} tone="success" />
+            <StatCard label="You owe" value={listTotals(youOwe)} icon={ArrowUpRight} tone={youOwe.size > 0 ? 'destructive' : 'default'} />
+          </section>
+        )}
+
+        {cards.length === 0 ? (
+          <Card className="border-dashed py-16 text-center">
+            <CardContent className="flex flex-col items-center gap-3">
+              <span className="bg-sunset flex h-14 w-14 items-center justify-center rounded-full text-white">
+                <Compass className="h-7 w-7" aria-hidden="true" />
+              </span>
+              <h2 className="text-lg font-semibold">No trips yet</h2>
+              <p className="max-w-sm text-sm text-muted-foreground">
+                Create your first trip, or join a friend&apos;s with the join code they shared.
+              </p>
+              <div className="mt-2 flex flex-wrap justify-center gap-3">
+                <Button asChild variant="accent">
+                  <Link href="/trips/new">Create your first trip</Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href="/demo">See a demo trip</Link>
+                </Button>
+              </div>
             </CardContent>
           </Card>
         ) : (
           <>
-            {active.length > 0 && (
-              <section className="mb-10">
-                <h2 className="mb-4 text-lg font-semibold text-foreground">Active and upcoming trips</h2>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {active.map((trip) => <TripCard key={trip.id} trip={trip} />)}
-                </div>
-              </section>
-            )}
-            {closed.length > 0 && (
-              <section>
-                <h2 className="mb-4 text-lg font-semibold text-foreground">Completed trips</h2>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {closed.map((trip) => <TripCard key={trip.id} trip={trip} />)}
-                </div>
-              </section>
-            )}
+            {current.length > 0 && <TripGrid title="Active and upcoming" trips={current} />}
+            {closed.length > 0 && <TripGrid title="Completed" trips={closed} />}
           </>
         )}
       </main>
@@ -87,43 +131,73 @@ export default async function DashboardPage() {
   );
 }
 
-function TripCard({ trip }: { trip: any }) {
-  const balance = trip.myBalance as bigint;
+function TripGrid({ title, trips }: { title: string; trips: TripCardData[] }) {
   return (
-    <Link href={`/trips/${trip.id}`}>
-      <Card className="h-full transition-shadow hover:shadow-popover">
-        <CardHeader>
-          <div className="flex items-center justify-between gap-2">
-            <CardTitle>{trip.name}</CardTitle>
-            <div className="flex gap-1">
+    <section>
+      <h2 className="mb-4 text-lg font-semibold text-foreground">{title}</h2>
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {trips.map((trip) => (
+          <li key={trip.id}>
+            <TripCard trip={trip} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function TripCard({ trip }: { trip: TripCardData }) {
+  const balance = trip.myBalance;
+  const balanceText =
+    balance === ZERO
+      ? 'Settled'
+      : `${balance > ZERO ? 'You get' : 'You owe'} ${formatMoney(balance < ZERO ? -balance : balance, trip.base_currency)}`;
+
+  return (
+    <Link href={`/trips/${trip.id}`} className="group block h-full rounded-lg">
+      <Card className="card-interactive flex h-full flex-col overflow-hidden">
+        <div className={trip.phase === 'closed' ? 'h-1.5 bg-muted-foreground/30' : 'bg-sunset h-1.5'} aria-hidden="true" />
+        <CardContent className="flex flex-1 flex-col gap-4 pt-5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="truncate text-lg font-semibold text-foreground">{trip.name}</h3>
+              <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
+                <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                {formatTripRange(trip.start_date, trip.end_date)}
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              <Badge variant={TRIP_PHASE_BADGE[trip.phase]}>{TRIP_PHASE_LABEL[trip.phase]}</Badge>
               {trip.myStatus === 'left' && <Badge variant="muted">You left</Badge>}
-              <Badge variant={TRIP_PHASE_BADGE[tripPhase(String(trip.status), String(trip.start_date), String(trip.end_date))]}>
-                {TRIP_PHASE_LABEL[tripPhase(String(trip.status), String(trip.start_date), String(trip.end_date))]}
-              </Badge>
             </div>
           </div>
-          <CardDescription>{trip.origin} → {trip.destination}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center justify-between text-sm text-muted-foreground">
-            <span>{formatTripRange(String(trip.start_date), String(trip.end_date))}</span>
-          </div>
-          <div className="mt-3 flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Total expenses</span>
-            <span className="font-medium">{formatMoney(trip.totalExpenses, trip.base_currency)}</span>
-          </div>
-          {trip.estimated_per_person_minor_units != null && (
-            <div className="mt-1 flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">Estimate per person</span>
-              <span className="font-medium">{formatMoney(trip.estimated_per_person_minor_units, trip.base_currency)}</span>
-            </div>
-          )}
-          <div className="mt-1 flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Your balance</span>
-            <span className={`font-semibold ${balance >= 0n ? 'text-success' : 'text-destructive'}`}>
-              {balance >= 0n ? '+' : ''}{formatMoney(balance, trip.base_currency)}
+
+          <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+            <span className="truncate">{trip.origin}</span>
+            <span className="relative h-px flex-1 border-t-2 border-dashed border-border" aria-hidden="true">
+              <span className="absolute -top-[5px] right-0 h-2 w-2 rounded-full bg-accent" />
             </span>
+            <span className="sr-only">to</span>
+            <span className="truncate">{trip.destination}</span>
           </div>
+
+          <dl className="mt-auto grid grid-cols-2 gap-3 rounded-lg bg-muted px-3 py-2.5 text-sm">
+            <div>
+              <dt className="text-xs text-muted-foreground">Total spent</dt>
+              <dd className="tabular font-semibold">{formatMoney(trip.total, trip.base_currency)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Your balance</dt>
+              <dd
+                className={`tabular font-semibold ${balance > ZERO ? 'text-success' : balance < ZERO ? 'text-destructive' : 'text-muted-foreground'}`}
+              >
+                {balanceText}
+              </dd>
+            </div>
+          </dl>
+          <span className="inline-flex items-center gap-1 text-sm font-medium text-accent">
+            Open trip <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          </span>
         </CardContent>
       </Card>
     </Link>

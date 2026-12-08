@@ -350,7 +350,7 @@ export function buildDemo() {
       categoryTotals,
       dayTotals,
     }),
-    analyticsMembers: MEMBERS.map((m) => ({ user_id: m.user_id, profile: { display_name: m.name } })),
+    analyticsMembers: MEMBERS.map((m) => ({ user_id: m.user_id, name: m.name })),
   };
 }
 

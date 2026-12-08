@@ -22,7 +22,7 @@ export default function ConfirmResetPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted px-4">
+    <div className="flex w-full justify-center">
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle>Set a new password</CardTitle>
@@ -34,7 +34,11 @@ export default function ConfirmResetPasswordPage() {
               <Label htmlFor="password">New password</Label>
               <Input id="password" name="password" type="password" required minLength={8} autoComplete="new-password" />
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
             <Button type="submit" disabled={pending}>
               {pending ? 'Saving…' : 'Save new password'}
             </Button>

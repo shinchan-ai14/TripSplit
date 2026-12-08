@@ -363,7 +363,7 @@ export default function ExpensesView({
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Expenses</h1>
+          <h2 className="text-xl font-bold text-foreground">Expenses</h2>
           <p className="text-sm text-muted-foreground">Expenses must be dated between {tripRange}.</p>
         </div>
         {canEdit && (
@@ -595,7 +595,7 @@ export default function ExpensesView({
                 <input type="checkbox" checked={form.isFixedCost} onChange={(e) => setForm({ ...form, isFixedCost: e.target.checked })} />
                 Fixed cost known in advance (a booking, rental or ticket)
               </label>
-              {formError && <p className="text-sm text-destructive">{formError}</p>}
+              {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
             </div>
           )}
           <DialogFooter>
