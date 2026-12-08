@@ -1,3 +1,5 @@
+<p align="center"><img src="public/brand/tripsplit-logo.png" alt="TripSplit logo" width="220" /></p>
+
 # TripSplit
 
 **Plan Together. Travel Together. Split Fairly.**
@@ -289,7 +291,7 @@ NEXT_PUBLIC_APP_URL=
 
 1. **Create a free Supabase project** at supabase.com.
 2. **Run the migrations**, in order, in the Supabase SQL editor (or via the Supabase CLI):
-   `supabase/migrations/0001_schema.sql` → `0002_rls.sql` → `0003_realtime.sql`.
+   `supabase/migrations/0001_schema.sql` → `0002_rls.sql` → `0003_realtime.sql` → `0004_fix_permissions.sql` → `0005_leave_trip_and_estimates.sql` → `0006_validation_and_security.sql`.
 3. Copy `.env.example` to `.env.local` and fill in your project's URL, anon key, and
    (for seeding only) service role key from **Project Settings → API**.
 4. Install dependencies and run:
@@ -385,3 +387,149 @@ Only the raw facts of the scenario are written in `src/lib/demo-data.ts`. Who sh
 expense, each share, every balance and the minimised settlement are calculated by the same
 `membership.ts`, `split.ts`, `balances.ts` and `settlement.ts` code the real app uses. The
 page also lists places to visit, local food and approximate travel times for each stop.
+
+
+## 20. Bug and security audit (fixes)
+
+Run `supabase/migrations/0006_validation_and_security.sql` once in the Supabase SQL editor
+to apply the database side of these fixes. It is safe to run more than once.
+
+**Dates and times**
+- Stop arrival and departure times must fall within the trip dates, and departure cannot be
+  before arrival. Checked in the form (the date picker is limited to the trip), in the server
+  action, and by a database trigger. A trip from 1 to 5 Jan allows 1 Jan 00:00 to 5 Jan 23:59 IST.
+- Expense dates must also fall within the trip dates (same three layers).
+- A trip cannot end before it starts, cannot be longer than a year, and impossible dates
+  such as 30 Feb are rejected.
+- A member cannot be marked as left before the time they joined.
+- Payment dates cannot be in the future or before the trip started.
+- Date-and-time fields used to default to UTC shown as local time, so in India they were 5½ hours
+  early. An expense added "now" could be dated before a member joined and wrongly exclude them.
+  The fields now use local time.
+- Times typed for stops were saved without a timezone and shifted by 5½ hours. Fixed.
+- Pages rendered on the server showed dates in UTC, and day-wise analytics grouped late-night
+  expenses under the previous day. All dates are now shown and grouped in India time.
+
+**Money**
+- "Mark as paid" recorded 100 times the real amount (paise were treated as rupees). Fixed. A
+  payment can now be partial but never more than is outstanding, and the date is recorded.
+- Negative budgets, zero or oversized amounts, and exact splits with zero shares are rejected.
+- The server now works out every share itself and checks that everyone in a split, and the
+  payer, is a trip member. Previously any user ID could be put into a split.
+
+**Late joiners and admin overrides**
+- The expense form shows who was on the trip at the chosen time. People who joined later or had
+  already left are greyed out. Only an admin can include them, and those shares are flagged as
+  admin overrides. The server enforces this, so a member cannot bypass it.
+- Rejoining after leaving now starts a new stay from the rejoin time, so you are not charged for
+  expenses from while you were away.
+
+**Route editing**
+- Re-ordering stops and inserting a stop in the middle failed with a "duplicate key" error,
+  because stops were renumbered one row at a time. Route changes now run in one database
+  transaction (`normalize_route`) that renumbers safely and rebuilds the legs, keeping the
+  travel mode of every leg that still connects the same two stops.
+- Added: edit a stop, choose where a new stop goes, and look up map coordinates from the place
+  name (OpenStreetMap, optional). New trips start with their origin and destination as stops.
+
+**Permissions and security**
+- The update-stop action accepted any columns from the browser, so a crafted request could move
+  a stop to another trip. Only the stop's own fields can be changed now.
+- Any member could rewrite anyone's expenses and splits directly through the database API (the
+  public key is in the browser). Now only the expense's author or an admin can, and only members
+  who have not left can change trip data. Payments can only be recorded by the payer, the
+  receiver or an admin. Activity log entries can only be written as yourself.
+- Profiles were readable by every signed-in user; now only by people who share a trip.
+- Closed trips are read-only (route, expenses, members) until an admin reopens them, and closed
+  trips cannot be joined.
+- The last admin cannot be demoted or marked as left while other members remain.
+- Join codes are now 8 characters from the cryptographic random generator (they used
+  `Math.random`).
+- The login page's redirect only goes to paths on this site (no open redirect), and invite links
+  survive logging in.
+- Password reset did not work: the email link was never exchanged for a session. Added
+  `/auth/callback`. Signing up when email confirmation is on now says to check your email.
+- Security headers added (no framing, no MIME sniffing, strict referrer, HSTS).
+
+**Reliability**
+- Live updates subscribed to columns that do not exist on two tables, which could stop real-time
+  sync working. Fixed, with a Live or Offline indicator in the trip header.
+- Errors from actions were swallowed and the page reloaded anyway, so failures looked like
+  successes. Every action now returns a clear message, shown in the form or as a notification.
+- Expenses can now be edited, with a version check so two people editing the same expense cannot
+  overwrite each other.
+
+
+## 21. Code structure, accessibility and tests
+
+**Code structure**
+- `src/lib/` holds all business rules as pure, framework-free TypeScript: money (`money.ts`),
+  splitting (`split.ts`), late-joiner windows (`membership.ts`), balances (`balances.ts`),
+  settlement (`settlement.ts`), permissions (`permissions.ts`), stop/expense/payment rules
+  (`trip-rules.ts`), error messages (`action-errors.ts`) and join codes (`join-code.ts`).
+- `src/app/trips/actions.ts` only loads data, checks access and calls those rules.
+- `src/lib/data/trips.ts` is the typed, read-only data layer. Every query is wrapped in React
+  `cache()`, so a page and its layout never fetch the same rows twice, and `requireTripAccess()`
+  is the single place that decides who may open a trip.
+- No `any` types and no non-null assertions in app code.
+
+**Accessibility (WCAG 2.1 AA)**
+- Colour tokens are checked for contrast: white text on the orange, green and red is 4.8:1 or more,
+  and secondary text is 6.3:1 on the page background.
+- Skip-to-content link, one `h1` per page, labelled navigation landmarks with `aria-current`,
+  visible keyboard focus rings and keyboard-sortable stops.
+- Form errors use `role="alert"`, notifications are announced and dismissible, loading states use
+  `aria-busy`, and the budget bar is a labelled `progressbar`.
+- Every chart has a hidden data table with the same numbers for screen readers.
+- Animations are switched off when the device asks for reduced motion.
+- On phones, a bottom navigation bar puts the five main trip sections within thumb reach.
+
+**Security headers**
+A Content Security Policy limits the browser to this site, the Supabase project, OpenStreetMap
+tiles and place search, and blocks framing, plugins and foreign form posts. HSTS, nosniff,
+referrer and permissions policies are also set (`next.config.js`).
+
+**Tests** (`npm test`)
+
+| File | What it checks |
+|---|---|
+| `money.test.ts` | Decimal to paise conversion, no floating-point drift, formatting |
+| `split.test.ts` | Equal split with remainders, exact splits, rejection of mismatches |
+| `membership.test.ts` | Late joiners, early leavers, same-day timing, admin overrides |
+| `balances.test.ts` | Balances for the sample scenario, payer in own split, zero-sum |
+| `settlement.test.ts` | Minimum transfers, circular debts, large-group fallback |
+| `trip-rules.test.ts` | Server-side expense rules, stop date window, stop insertion, payment caps |
+| `permissions.test.ts` | Who can edit, change expenses, manage the trip and record payments |
+| `action-errors.test.ts` | Readable error messages that never leak internals, join code format |
+| `time.test.ts` | Trip date window in India time, date formatting, redirect safety, validation |
+| `demo-data.test.ts` | The full Rajasthan Trip scenario end to end |
+
+`npm run check` runs the type check, lint and tests together.
+
+
+## 22. Light and dark mode, gradients
+
+- A sun/moon switch in the top-right corner of every page (where the Dashboard button used to be)
+  changes between light and dark mode. The choice is remembered on that device; until you pick
+  one, the device's own setting is used. A tiny script in `<head>` applies the theme before the
+  page paints, so there is no white flash in dark mode (`src/lib/theme.ts`).
+- The TripSplit logo in the header is the link back to the dashboard.
+- Both themes are defined as CSS variables in `src/app/globals.css`, and every text colour was
+  checked for WCAG AA contrast in both. Charts read their colours from the same variables, so they
+  switch with the theme too.
+- Gradients: navy-to-indigo (`bg-brand`) for banners, the logo and avatars; orange-to-rose
+  (`bg-sunset`) for main buttons, icons and the active tab; gradient headline text
+  (`text-gradient`); and a soft colour glow behind every page. White text on both gradients is
+  4.8:1 or better.
+
+
+## 23. Logo and tab icon
+
+- The pin logo lives in `public/brand/`: `logo-mark.png` for light backgrounds and
+  `logo-mark-dark.png` (navy half turned light) for dark mode and navy banners. The header,
+  footer, login page and demo all use it through `src/components/logo.tsx`.
+- The browser tab icon is `src/app/icon.png` (plus `favicon.ico` and `apple-icon.png` for
+  older browsers and iPhone home screens). It sits on a white rounded tile so it stays visible
+  on both light and dark tab bars.
+- `src/app/opengraph-image.png` is the preview image shown when an invite link is shared in
+  WhatsApp, Slack and similar apps.

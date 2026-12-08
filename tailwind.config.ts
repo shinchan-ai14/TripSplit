@@ -19,6 +19,7 @@ const config: Config = {
         accent: {
           DEFAULT: 'hsl(var(--accent))',
           foreground: 'hsl(var(--accent-foreground))',
+          soft: 'hsl(var(--accent-soft))',
         },
         muted: {
           DEFAULT: 'hsl(var(--muted))',
@@ -48,6 +49,7 @@ const config: Config = {
       boxShadow: {
         card: '0 1px 2px 0 rgb(0 0 0 / 0.04), 0 1px 3px 0 rgb(0 0 0 / 0.06)',
         popover: '0 4px 24px -4px rgb(0 0 0 / 0.12)',
+        lifted: '0 24px 48px -12px rgb(19 38 82 / 0.25)',
       },
     },
   },
