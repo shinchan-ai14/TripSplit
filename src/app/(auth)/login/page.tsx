@@ -66,6 +66,11 @@ export default function LoginPage({
               Create an account
             </Link>
           </p>
+          <p className="mt-2 text-center text-sm text-muted-foreground">
+            <Link href="/demo" className="font-medium text-primary hover:underline">
+              Try the demo without an account
+            </Link>
+          </p>
         </CardContent>
       </Card>
     </div>

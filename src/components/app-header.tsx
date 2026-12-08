@@ -1,15 +1,15 @@
 import Link from 'next/link';
 import { getCurrentUser, getCurrentProfile } from '@/lib/data/trips';
-import { signOut, switchAccount } from '@/app/(auth)/actions';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { LayoutDashboard, LogOut, Repeat } from 'lucide-react';
+import UserMenu from '@/components/user-menu';
+import { LayoutDashboard } from 'lucide-react';
 
 /**
  * Top bar shown on every signed-in page: TripSplit logo and a Dashboard link
- * on the left, and the signed-in user's name with Switch account and Log out
- * on the right. `children` lets a page add context next to the logo (for
- * example the trip name on a trip page).
+ * on the left, and the signed-in user's name plus a three-dot menu
+ * (Switch account, Log out) on the right. `children` lets a page add context
+ * next to the logo (for example the trip name on a trip page).
  */
 export default async function AppHeader({ children }: { children?: React.ReactNode }) {
   const user = await getCurrentUser();
@@ -45,18 +45,7 @@ export default async function AppHeader({ children }: { children?: React.ReactNo
                   {displayName}
                 </span>
               </div>
-              <form action={switchAccount}>
-                <Button type="submit" variant="ghost" size="sm" title="Switch account">
-                  <Repeat className="h-4 w-4" />
-                  <span className="hidden lg:inline">Switch account</span>
-                </Button>
-              </form>
-              <form action={signOut}>
-                <Button type="submit" variant="ghost" size="sm" title="Log out">
-                  <LogOut className="h-4 w-4" />
-                  <span className="hidden lg:inline">Log out</span>
-                </Button>
-              </form>
+              <UserMenu displayName={displayName} email={user.email ?? null} />
             </>
           )}
         </div>

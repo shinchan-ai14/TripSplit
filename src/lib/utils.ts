@@ -31,3 +31,11 @@ export function generateJoinCode(): string {
 export function toPlainJSON<T>(value: T): T {
   return JSON.parse(JSON.stringify(value, (_key, v) => (typeof v === 'bigint' ? v.toString() : v)));
 }
+
+/**
+ * Today's date in India as YYYY-MM-DD. India has no daylight saving, so a
+ * fixed +05:30 offset is exact and does not depend on locale data.
+ */
+export function todayInIndia(): string {
+  return new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
+}

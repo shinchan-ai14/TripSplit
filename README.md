@@ -374,3 +374,14 @@ The **"Explore Demo"** button on the landing page signs in directly as the seede
 `aman@tripsplit.demo` account (`scripts/seed-demo.ts`) — it does not depend on email
 at all. If you see "The demo account is not set up on this deployment yet," it means
 `npm run seed` has not been run against this Supabase project yet.
+
+## 19. No-login demo (`/demo`)
+
+The **Explore Demo** button opens `/demo`, a public, read-only page with the hackathon's
+sample scenario pre-filled: the Rajasthan Trip, Ajmer inserted on Day 3, Neha joining on
+Day 4, the three expenses and the Day 6 close. It needs no login and no database.
+
+Only the raw facts of the scenario are written in `src/lib/demo-data.ts`. Who shares each
+expense, each share, every balance and the minimised settlement are calculated by the same
+`membership.ts`, `split.ts`, `balances.ts` and `settlement.ts` code the real app uses. The
+page also lists places to visit, local food and approximate travel times for each stop.

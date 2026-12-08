@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { leaveTrip, endTripEarly } from '@/app/trips/actions';
+import { todayInIndia } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -48,7 +49,7 @@ export default function TripActions({
   }
   if (tripStatus === 'closed') return null;
 
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const today = todayInIndia();
   const endsInFuture = today < endDate;
 
   function openDialog(next: Mode) {

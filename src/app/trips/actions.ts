@@ -5,7 +5,7 @@ import { createTripSchema, createExpenseSchema, inviteCodeSchema } from '@/lib/v
 import { decimalToMinorUnits } from '@/lib/money';
 import { computeSplit } from '@/lib/split';
 import { resolveParticipants, type MembershipWindow } from '@/lib/membership';
-import { generateJoinCode } from '@/lib/utils';
+import { generateJoinCode, todayInIndia } from '@/lib/utils';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
@@ -155,7 +155,7 @@ export async function endTripEarly(tripId: string): Promise<{ error?: string; su
   if (!trip) return { error: 'Trip not found' };
 
   // Today's date as YYYY-MM-DD in India time (the app's home timezone).
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const today = todayInIndia();
   const startDate = String(trip.start_date);
   const plannedEnd = String(trip.end_date);
   let newEnd = plannedEnd;
