@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { SUPPORTED_CURRENCIES, type Currency } from '@/lib/money';
+import { TRAVEL_MODES } from '@/lib/types';
 import { ArrowLeft } from 'lucide-react';
 
 const CURRENCY_SYMBOL: Record<Currency, string> = { INR: '₹', USD: '$', EUR: '€', GBP: '£' };
@@ -22,6 +23,7 @@ export default function NewTripPage() {
     endDate: string;
     baseCurrency: Currency;
     estimatedPerPerson: string;
+    firstLegMode: string;
   }>({
     name: '',
     origin: '',
@@ -30,14 +32,19 @@ export default function NewTripPage() {
     endDate: '',
     baseCurrency: 'INR',
     estimatedPerPerson: '',
+    firstLegMode: 'train',
   });
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setPending(true);
     setError(null);
+    if (form.startDate && form.endDate && form.endDate < form.startDate) {
+      setError('End date must be on or after the start date.');
+      return;
+    }
+    setPending(true);
     const result = await createTrip(form);
     if (result?.error) {
       setError(result.error);
@@ -66,6 +73,7 @@ export default function NewTripPage() {
                 <Input
                   id="name"
                   required
+                  maxLength={100}
                   placeholder="Rajasthan Trip"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -101,7 +109,11 @@ export default function NewTripPage() {
                     type="date"
                     required
                     value={form.startDate}
-                    onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+                    onChange={(e) => {
+                      const startDate = e.target.value;
+                      // Keep the end date valid when the start date moves past it.
+                      setForm({ ...form, startDate, endDate: form.endDate && form.endDate < startDate ? startDate : form.endDate });
+                    }}
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -110,10 +122,23 @@ export default function NewTripPage() {
                     id="endDate"
                     type="date"
                     required
+                    min={form.startDate || undefined}
                     value={form.endDate}
                     onChange={(e) => setForm({ ...form, endDate: e.target.value })}
                   />
                 </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>How you will travel from origin to destination</Label>
+                <Select value={form.firstLegMode} onValueChange={(v) => setForm({ ...form, firstLegMode: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {TRAVEL_MODES.map((m) => (
+                      <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">You can add stops in between, and change modes, on the Itinerary tab.</p>
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Base currency</Label>

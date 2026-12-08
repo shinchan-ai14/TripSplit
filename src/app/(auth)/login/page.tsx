@@ -8,15 +8,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 
-export default function LoginPage({
-  searchParams,
-}: {
-  searchParams?: { demoUnavailable?: string };
-}) {
+export default function LoginPage({ searchParams }: { searchParams?: { next?: string; error?: string } }) {
+  const next = typeof searchParams?.next === 'string' ? searchParams.next : '';
   const [error, setError] = useState<string | null>(
-    searchParams?.demoUnavailable
-      ? 'The demo account is not set up on this deployment yet. Run "npm run seed" against your Supabase project, or sign up for your own account below.'
-      : null
+    searchParams?.error === 'link' ? 'That link has expired or was already used. Log in, or request a new link.' : null
   );
   const [pending, setPending] = useState(false);
 
@@ -30,6 +25,8 @@ export default function LoginPage({
     }
   }
 
+  const signupHref = next ? `/signup?next=${encodeURIComponent(next)}` : '/signup';
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-muted px-4">
       <Card className="w-full max-w-sm">
@@ -38,13 +35,16 @@ export default function LoginPage({
             TripSplit
           </Link>
           <CardTitle>Welcome back</CardTitle>
-          <CardDescription>Log in to see your trips and balances.</CardDescription>
+          <CardDescription>
+            {next.startsWith('/join/') ? 'Log in to join the trip you were invited to.' : 'Log in to see your trips and balances.'}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <form action={handleSubmit} className="flex flex-col gap-4">
+            <input type="hidden" name="next" value={next} />
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="email">Email</Label>
-              <Input id="email" name="email" type="email" required autoComplete="email" />
+              <Input id="email" name="email" type="email" required maxLength={254} autoComplete="email" />
             </div>
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
@@ -53,7 +53,7 @@ export default function LoginPage({
                   Forgot password?
                 </Link>
               </div>
-              <Input id="password" name="password" type="password" required autoComplete="current-password" />
+              <Input id="password" name="password" type="password" required maxLength={72} autoComplete="current-password" />
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
             <Button type="submit" disabled={pending} className="mt-1">
@@ -62,7 +62,7 @@ export default function LoginPage({
           </form>
           <p className="mt-4 text-center text-sm text-muted-foreground">
             New to TripSplit?{' '}
-            <Link href="/signup" className="font-medium text-primary hover:underline">
+            <Link href={signupHref} className="font-medium text-primary hover:underline">
               Create an account
             </Link>
           </p>

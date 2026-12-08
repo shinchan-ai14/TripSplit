@@ -8,6 +8,7 @@ import {
   getCurrentUser,
 } from '@/lib/data/trips';
 import { formatMoney, sumMinorUnits } from '@/lib/money';
+import { formatDateIST, formatDateTimeIST, formatTripRange } from '@/lib/time';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -42,7 +43,7 @@ export default async function TripOverviewPage({ params }: { params: { tripId: s
         <div>
           <h1 className="text-2xl font-bold text-foreground">{trip.name}</h1>
           <p className="text-muted-foreground">
-            {trip.origin} → {trip.destination} · {trip.start_date} to {trip.end_date}
+            {trip.origin} → {trip.destination} · {formatTripRange(String(trip.start_date), String(trip.end_date))}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -82,7 +83,7 @@ export default async function TripOverviewPage({ params }: { params: { tripId: s
               <div key={e.id} className="flex items-center justify-between border-b border-border pb-2 last:border-0 last:pb-0">
                 <div>
                   <p className="text-sm font-medium text-foreground">{e.title}</p>
-                  <p className="text-xs text-muted-foreground">{e.category} · {new Date(e.expense_at).toLocaleDateString()}</p>
+                  <p className="text-xs text-muted-foreground">{`${e.category} · ${formatDateIST(e.expense_at)}`}</p>
                 </div>
                 <span className="font-medium">{formatMoney(e.amount_minor_units, trip.base_currency)}</span>
               </div>
@@ -98,7 +99,7 @@ export default async function TripOverviewPage({ params }: { params: { tripId: s
               <div key={s.id} className="flex items-center justify-between border-b border-border pb-2 last:border-0 last:pb-0">
                 <p className="text-sm font-medium text-foreground">{s.place_name}</p>
                 <span className="text-xs text-muted-foreground">
-                  {s.arrival_at ? new Date(s.arrival_at).toLocaleDateString() : '—'}
+                  {s.arrival_at ? formatDateTimeIST(s.arrival_at) : '—'}
                 </span>
               </div>
             ))}
@@ -129,7 +130,7 @@ export default async function TripOverviewPage({ params }: { params: { tripId: s
             {activity.map((a: any) => (
               <div key={a.id} className="text-sm text-muted-foreground">
                 <span className="text-foreground">{a.summary}</span>
-                <span className="ml-2 text-xs">{new Date(a.created_at).toLocaleString()}</span>
+                <span className="ml-2 text-xs">{formatDateTimeIST(a.created_at)}</span>
               </div>
             ))}
           </CardContent>

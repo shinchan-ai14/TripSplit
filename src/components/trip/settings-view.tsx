@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import { updateTripSettings, closeTrip, reopenTrip } from '@/app/trips/actions';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,7 @@ export default function SettingsView({ tripId, trip, isAdmin, currentBudgetDecim
   const [isPending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   const [closeOpen, setCloseOpen] = useState(false);
+  const router = useRouter();
 
   if (!isAdmin) {
     return (
@@ -26,34 +28,41 @@ export default function SettingsView({ tripId, trip, isAdmin, currentBudgetDecim
     );
   }
 
-  async function handleSave() {
+  function handleSave() {
     startTransition(async () => {
       const result = await updateTripSettings(tripId, {
         name,
-        budgetDecimal: budget || null,
-        estimatedPerPersonDecimal: estimate || null,
+        budget: String(budget ?? '').trim(),
+        estimatedPerPerson: String(estimate ?? '').trim(),
       });
       if (result.error) {
         setMessage(result.error);
         return;
       }
       setMessage('Saved.');
-      window.location.reload();
+      router.refresh();
     });
   }
 
-  async function handleClose() {
+  function handleClose() {
     startTransition(async () => {
-      await closeTrip(tripId);
+      const result = await closeTrip(tripId);
+      if (result.error) {
+        setMessage(result.error);
+        setCloseOpen(false);
+        return;
+      }
       setCloseOpen(false);
-      window.location.reload();
+      setMessage('The trip is closed. The final settlement is on the Analytics and Balances tabs.');
+      router.refresh();
     });
   }
 
-  async function handleReopen() {
+  function handleReopen() {
     startTransition(async () => {
-      await reopenTrip(tripId);
-      window.location.reload();
+      const result = await reopenTrip(tripId);
+      setMessage(result.error ?? 'The trip is open again. Members can change the route and expenses.');
+      router.refresh();
     });
   }
 
@@ -66,11 +75,11 @@ export default function SettingsView({ tripId, trip, isAdmin, currentBudgetDecim
         <CardContent className="flex flex-col gap-4">
           <div>
             <Label>Trip name</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} />
+            <Input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
           </div>
           <div>
             <Label>Overall trip budget ({trip.base_currency}, optional)</Label>
-            <Input value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="e.g. 50000" />
+            <Input value={budget} inputMode="decimal" onChange={(e) => setBudget(e.target.value)} placeholder="e.g. 50000" />
           </div>
           <div>
             <Label>Estimated cost per person ({trip.base_currency}, optional)</Label>

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentUser, getCurrentProfile, getMyTrips, computeTripBalances, getExpensesWithSplits } from '@/lib/data/trips';
 import { formatMoney, sumMinorUnits } from '@/lib/money';
+import { formatTripRange, tripPhase, TRIP_PHASE_BADGE, TRIP_PHASE_LABEL } from '@/lib/time';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -96,8 +97,8 @@ function TripCard({ trip }: { trip: any }) {
             <CardTitle>{trip.name}</CardTitle>
             <div className="flex gap-1">
               {trip.myStatus === 'left' && <Badge variant="muted">You left</Badge>}
-              <Badge variant={trip.status === 'closed' ? 'muted' : trip.status === 'active' ? 'success' : 'outline'}>
-                {trip.status}
+              <Badge variant={TRIP_PHASE_BADGE[tripPhase(String(trip.status), String(trip.start_date), String(trip.end_date))]}>
+                {TRIP_PHASE_LABEL[tripPhase(String(trip.status), String(trip.start_date), String(trip.end_date))]}
               </Badge>
             </div>
           </div>
@@ -105,7 +106,7 @@ function TripCard({ trip }: { trip: any }) {
         </CardHeader>
         <CardContent>
           <div className="flex items-center justify-between text-sm text-muted-foreground">
-            <span>{trip.start_date} – {trip.end_date}</span>
+            <span>{formatTripRange(String(trip.start_date), String(trip.end_date))}</span>
           </div>
           <div className="mt-3 flex items-center justify-between">
             <span className="text-sm text-muted-foreground">Total expenses</span>

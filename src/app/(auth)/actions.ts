@@ -1,57 +1,77 @@
 'use server';
 
-import { createClient } from '@/lib/supabase/server';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { createClient } from '@/lib/supabase/server';
+import { safeRedirectPath } from '@/lib/utils';
 
-export async function signUp(formData: FormData) {
-  const email = String(formData.get('email') ?? '').trim();
-  const password = String(formData.get('password') ?? '');
-  const displayName = String(formData.get('displayName') ?? '').trim();
+type AuthResult = { error?: string; success?: string };
 
-  if (!email || !password || password.length < 8) {
-    return { error: 'Please provide a valid email and a password of at least 8 characters.' };
-  }
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-  const supabase = createClient();
-  const { error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: { data: { display_name: displayName || email.split('@')[0] } },
-  });
-
-  if (error) return { error: error.message };
-  redirect('/dashboard');
+/** The site's own address, for links in confirmation and reset emails. */
+function siteOrigin(): string {
+  const configured = process.env.NEXT_PUBLIC_APP_URL;
+  if (configured && /^https?:\/\//.test(configured)) return configured.replace(/\/+$/, '');
+  const h = headers();
+  const host = h.get('x-forwarded-host') ?? h.get('host');
+  const proto = h.get('x-forwarded-proto') ?? 'https';
+  return host ? `${proto}://${host}` : 'http://localhost:3000';
 }
 
-export async function signIn(formData: FormData) {
-  const email = String(formData.get('email') ?? '').trim();
-  const password = String(formData.get('password') ?? '');
+function readForm(formData: FormData, key: string): string {
+  const value = formData.get(key);
+  return typeof value === 'string' ? value : '';
+}
 
-  if (!email || !password) {
-    return { error: 'Please enter your email and password.' };
+export async function signUp(formData: FormData): Promise<AuthResult> {
+  const email = readForm(formData, 'email').trim().toLowerCase();
+  const password = readForm(formData, 'password');
+  const displayName = readForm(formData, 'displayName').trim();
+  const next = safeRedirectPath(readForm(formData, 'next'));
+
+  if (!displayName) return { error: 'Enter your name.' };
+  if (displayName.length > 60) return { error: 'Your name can be at most 60 characters.' };
+  if (!EMAIL_RE.test(email)) return { error: 'Enter a valid email address.' };
+  if (password.length < 8) return { error: 'Your password must be at least 8 characters.' };
+  if (password.length > 72) return { error: 'Your password can be at most 72 characters.' };
+
+  const supabase = createClient();
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      data: { display_name: displayName },
+      emailRedirectTo: `${siteOrigin()}/auth/callback?next=${encodeURIComponent(next)}`,
+    },
+  });
+  if (error) return { error: error.message };
+
+  // When email confirmation is switched on, there is no session yet.
+  if (!data.session) {
+    return { success: 'Account created. Check your email for a confirmation link, then log in.' };
   }
+  redirect(next);
+}
+
+export async function signIn(formData: FormData): Promise<AuthResult> {
+  const email = readForm(formData, 'email').trim().toLowerCase();
+  const password = readForm(formData, 'password');
+  const next = safeRedirectPath(readForm(formData, 'next'));
+
+  if (!email || !password) return { error: 'Enter your email and password.' };
 
   const supabase = createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) return { error: error.message };
-  redirect('/dashboard');
-}
-
-/**
- * Signs in as the seeded demo account (see scripts/seed-demo.ts) so "Explore
- * Demo" on the landing page leads to a real, working trip instead of
- * bouncing back to an empty login form.
- */
-export async function signInDemo() {
-  const supabase = createClient();
-  const { error } = await supabase.auth.signInWithPassword({
-    email: 'aman@tripsplit.demo',
-    password: 'TripSplit2026!',
-  });
   if (error) {
-    redirect('/login?demoUnavailable=1');
+    const message = error.message.toLowerCase();
+    if (message.includes('invalid login credentials')) return { error: 'Incorrect email or password.' };
+    if (message.includes('email not confirmed')) {
+      return { error: 'Confirm your email first. Open the link we sent you, then log in.' };
+    }
+    return { error: error.message };
   }
-  redirect('/dashboard');
+  redirect(next);
 }
 
 export async function signOut() {
@@ -67,23 +87,32 @@ export async function switchAccount() {
   redirect('/login');
 }
 
-export async function requestPasswordReset(formData: FormData) {
-  const email = String(formData.get('email') ?? '').trim();
-  if (!email) return { error: 'Please enter your email.' };
+export async function requestPasswordReset(formData: FormData): Promise<AuthResult> {
+  const email = readForm(formData, 'email').trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) return { error: 'Enter a valid email address.' };
 
   const supabase = createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${process.env.NEXT_PUBLIC_APP_URL}/reset-password/confirm`,
+    // The link goes through /auth/callback, which turns the one-time code in
+    // the email into a session before showing the new-password form.
+    redirectTo: `${siteOrigin()}/auth/callback?next=${encodeURIComponent('/reset-password/confirm')}`,
   });
-  if (error) return { error: error.message };
-  return { success: 'If an account exists for that email, a reset link has been sent.' };
+  if (error && error.message.toLowerCase().includes('rate limit')) {
+    return { error: 'Too many emails were sent recently. Wait a few minutes and try again.' };
+  }
+  // Same answer whether or not the account exists, so emails cannot be probed.
+  return { success: 'If an account exists for that email, a reset link is on its way.' };
 }
 
-export async function updatePassword(formData: FormData) {
-  const password = String(formData.get('password') ?? '');
-  if (password.length < 8) return { error: 'Password must be at least 8 characters.' };
+export async function updatePassword(formData: FormData): Promise<AuthResult> {
+  const password = readForm(formData, 'password');
+  if (password.length < 8) return { error: 'Your password must be at least 8 characters.' };
+  if (password.length > 72) return { error: 'Your password can be at most 72 characters.' };
 
   const supabase = createClient();
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) return { error: 'This reset link has expired. Request a new one from the login page.' };
+
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return { error: error.message };
   redirect('/dashboard');

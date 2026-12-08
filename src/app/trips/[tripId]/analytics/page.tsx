@@ -2,6 +2,7 @@ import {
   getTripWithMembers, getExpensesWithSplits, computeTripBalances, computeTripSettlement,
 } from '@/lib/data/trips';
 import { sumMinorUnits } from '@/lib/money';
+import { dateKeyIST } from '@/lib/time';
 import { toPlainJSON } from '@/lib/utils';
 import AnalyticsView from '@/components/trip/analytics-view';
 
@@ -21,7 +22,8 @@ export default async function AnalyticsPage({ params }: { params: { tripId: stri
 
   const dayTotals: Record<string, bigint> = {};
   for (const e of expenses) {
-    const day = new Date(e.expense_at).toISOString().slice(0, 10);
+    // Group by the Indian calendar day (the server runs in UTC, which shifted late-night expenses).
+    const day = dateKeyIST(e.expense_at);
     dayTotals[day] = (dayTotals[day] ?? 0n) + BigInt(e.amount_minor_units);
   }
 
