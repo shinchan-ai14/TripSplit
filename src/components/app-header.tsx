@@ -1,15 +1,14 @@
-import Link from 'next/link';
 import { getCurrentUser, getCurrentProfile } from '@/lib/data/trips';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
+import { Logo } from '@/components/logo';
+import ThemeToggle from '@/components/theme-toggle';
 import UserMenu from '@/components/user-menu';
-import { LayoutDashboard } from 'lucide-react';
 
 /**
- * Top bar shown on every signed-in page: TripSplit logo and a Dashboard link
- * on the left, and the signed-in user's name plus a three-dot menu
- * (Switch account, Log out) on the right. `children` lets a page add context
- * next to the logo (for example the trip name on a trip page).
+ * Top bar shown on every signed-in page. The TripSplit logo on the left is
+ * the link back to the dashboard. On the right: the light/dark switch, the
+ * signed-in user's name, and a three-dot menu (Switch account, Log out).
+ * `children` adds context next to the logo, such as the trip name.
  */
 export default async function AppHeader({ children }: { children?: React.ReactNode }) {
   const user = await getCurrentUser();
@@ -18,28 +17,23 @@ export default async function AppHeader({ children }: { children?: React.ReactNo
   const initial = (displayName.trim()[0] ?? '?').toUpperCase();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-card">
-      <div className="container flex h-14 items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <Link href="/dashboard" className="shrink-0 text-lg font-bold text-primary">
-            TripSplit
-          </Link>
+    <header className="sticky top-0 z-40 border-b border-border bg-card/80 backdrop-blur supports-[backdrop-filter]:bg-card/70">
+      <div className="container flex h-16 items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Logo href="/dashboard" label="TripSplit, go to your dashboard" />
           {children}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
-          <Button asChild variant="ghost" size="sm" title="Go to dashboard">
-            <Link href="/dashboard">
-              <LayoutDashboard className="h-4 w-4" />
-              <span className="hidden md:inline">Dashboard</span>
-            </Link>
-          </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <ThemeToggle />
 
           {user && (
             <>
-              <div className="ml-1 flex items-center gap-2 border-l border-border pl-3" title={user.email ?? displayName}>
-                <Avatar className="h-7 w-7">
-                  <AvatarFallback className="text-xs">{initial}</AvatarFallback>
+              <div className="ml-1 flex items-center gap-2 border-l border-border pl-3">
+                <Avatar className="h-8 w-8 ring-2 ring-accent/30">
+                  <AvatarFallback className="text-xs" aria-hidden="true">
+                    {initial}
+                  </AvatarFallback>
                 </Avatar>
                 <span className="max-w-[5.5rem] truncate text-xs font-medium text-foreground sm:max-w-[10rem] sm:text-sm">
                   {displayName}

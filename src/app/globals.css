@@ -2,26 +2,90 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * TripSplit design tokens (HSL triplets, used through tailwind.config.ts).
+ * Light and dark themes share the same names; `.dark` on <html> switches them.
+ * Every text/background pair meets WCAG AA contrast (4.5:1) in both themes,
+ * including white text on the gradient buttons and banners.
+ */
 @layer base {
   :root {
-    --background: 36 33% 97%;       /* warm off-white */
-    --foreground: 222 47% 11%;      /* deep navy-ish text */
+    color-scheme: light;
+    --background: 36 33% 97%;
+    --foreground: 222 47% 11%;
     --card: 0 0% 100%;
     --card-foreground: 222 47% 11%;
-    --primary: 222 62% 20%;         /* deep navy/indigo */
+    --primary: 222 62% 20%;
     --primary-foreground: 0 0% 100%;
-    --accent: 22 92% 56%;           /* vibrant orange */
+    --accent: 18 88% 42%;
     --accent-foreground: 0 0% 100%;
+    --accent-soft: 24 100% 95%;
     --muted: 220 20% 95%;
-    --muted-foreground: 220 15% 40%;
+    --muted-foreground: 220 15% 38%;
     --border: 220 15% 88%;
-    --input: 220 15% 88%;
-    --ring: 222 62% 30%;
-    --destructive: 0 72% 51%;
+    --input: 220 15% 82%;
+    --ring: 18 88% 42%;
+    --destructive: 0 72% 45%;
     --destructive-foreground: 0 0% 100%;
-    --success: 142 71% 35%;
+    --success: 142 72% 29%;
     --success-foreground: 0 0% 100%;
     --radius: 0.75rem;
+
+    /* Gradients. Both ends keep white text at 4.8:1 or better. */
+    --brand-from: 222 62% 20%;   /* navy */
+    --brand-to: 256 60% 38%;     /* indigo */
+    --sunset-from: 18 88% 42%;   /* burnt orange */
+    --sunset-to: 335 78% 44%;    /* rose */
+    --glow: 18 88% 42%;
+
+    /* Chart colours, readable on cards in this theme. */
+    --chart-paid: 222 62% 24%;
+    --chart-share: 18 88% 45%;
+    --chart-grid: 220 15% 90%;
+    --cat-stay: 222 62% 24%;
+    --cat-food: 18 88% 45%;
+    --cat-transport: 205 51% 37%;
+    --cat-activities: 262 83% 58%;
+    --cat-shopping: 333 71% 42%;
+    --cat-other: 215 16% 47%;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --background: 224 40% 8%;
+    --foreground: 210 30% 96%;
+    --card: 224 35% 12%;
+    --card-foreground: 210 30% 96%;
+    --primary: 217 91% 75%;
+    --primary-foreground: 224 40% 8%;
+    --accent: 22 95% 62%;
+    --accent-foreground: 224 40% 8%;
+    --accent-soft: 18 60% 15%;
+    --muted: 224 30% 17%;
+    --muted-foreground: 215 20% 70%;
+    --border: 224 25% 22%;
+    --input: 224 25% 28%;
+    --ring: 22 95% 62%;
+    --destructive: 0 85% 68%;
+    --destructive-foreground: 224 40% 8%;
+    --success: 142 60% 50%;
+    --success-foreground: 224 40% 8%;
+
+    --brand-from: 226 55% 24%;
+    --brand-to: 258 55% 40%;
+    --sunset-from: 18 88% 42%;
+    --sunset-to: 335 78% 44%;
+    --glow: 258 70% 60%;
+
+    --chart-paid: 217 91% 70%;
+    --chart-share: 22 95% 62%;
+    --chart-grid: 224 25% 22%;
+    --cat-stay: 217 91% 70%;
+    --cat-food: 22 95% 62%;
+    --cat-transport: 190 80% 55%;
+    --cat-activities: 262 90% 75%;
+    --cat-shopping: 330 85% 70%;
+    --cat-other: 215 20% 60%;
   }
 }
 
@@ -29,8 +93,98 @@
   * {
     @apply border-border;
   }
+  html {
+    scroll-behavior: smooth;
+  }
   body {
     @apply bg-background text-foreground antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+    /* A soft coloured glow at the top of every page. */
+    background-image:
+      radial-gradient(60rem 30rem at 85% -10%, hsl(var(--glow) / 0.1), transparent 70%),
+      radial-gradient(50rem 26rem at -10% -5%, hsl(var(--brand-to) / 0.08), transparent 70%);
+    background-repeat: no-repeat;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+  ::selection {
+    background: hsl(var(--accent) / 0.25);
+  }
+  /* A visible focus ring for keyboard users on every interactive element. */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.015em;
+  }
+}
+
+@layer components {
+  /* "Skip to main content" link: hidden until it receives keyboard focus. */
+  .skip-link {
+    @apply sr-only;
+  }
+  .skip-link:focus {
+    @apply not-sr-only fixed left-4 top-4 z-[200] rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-popover;
+  }
+
+  /* Navy to indigo: banners, the logo mark, avatars. Always paired with white text. */
+  .bg-brand {
+    background-image: linear-gradient(135deg, hsl(var(--brand-from)), hsl(var(--brand-to)));
+  }
+  /* Orange to rose: main buttons and highlights. Always paired with white text. */
+  .bg-sunset {
+    background-image: linear-gradient(135deg, hsl(var(--sunset-from)), hsl(var(--sunset-to)));
+  }
+  /* Gradient text for headlines and the wordmark. */
+  .text-gradient {
+    @apply bg-clip-text text-transparent;
+    background-image: linear-gradient(100deg, hsl(var(--accent)), hsl(var(--sunset-to)) 55%, hsl(var(--brand-to)));
+  }
+  .dark .text-gradient {
+    background-image: linear-gradient(100deg, hsl(var(--accent)), hsl(330 85% 72%) 55%, hsl(262 90% 78%));
+  }
+  /* Thin gradient line, e.g. under the trip header. */
+  .gradient-rule {
+    height: 2px;
+    background-image: linear-gradient(90deg, hsl(var(--sunset-from)), hsl(var(--sunset-to)), hsl(var(--brand-to)));
+  }
+
+  /* Soft dotted texture used behind banners. */
+  .bg-dots {
+    background-image: radial-gradient(hsl(var(--primary) / 0.1) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .bg-dots-light {
+    background-image: radial-gradient(rgb(255 255 255 / 0.16) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  /* Card that lifts slightly on hover (used for clickable cards). */
+  .card-interactive {
+    @apply transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/30 hover:shadow-popover;
+  }
+  /* Placeholder block for loading skeletons. */
+  .skeleton {
+    @apply animate-pulse rounded-md bg-muted;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Respect the operating-system "reduce motion" setting. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
@@ -41,4 +195,7 @@
   width: 100%;
   border-radius: var(--radius);
   z-index: 0;
+}
+.dark .leaflet-container {
+  background: hsl(var(--muted));
 }
