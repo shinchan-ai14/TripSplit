@@ -8,8 +8,16 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 
-export default function LoginPage() {
-  const [error, setError] = useState<string | null>(null);
+export default function LoginPage({
+  searchParams,
+}: {
+  searchParams?: { demoUnavailable?: string };
+}) {
+  const [error, setError] = useState<string | null>(
+    searchParams?.demoUnavailable
+      ? 'The demo account is not set up on this deployment yet. Run "npm run seed" against your Supabase project, or sign up for your own account below.'
+      : null
+  );
   const [pending, setPending] = useState(false);
 
   async function handleSubmit(formData: FormData) {

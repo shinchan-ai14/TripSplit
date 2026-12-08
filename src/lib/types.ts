@@ -26,6 +26,7 @@ export interface Trip {
   base_currency: Currency;
   status: TripStatus;
   budget_minor_units: number | null;
+  estimated_per_person_minor_units: number | null;
   created_by: string;
   created_at: string;
   updated_at: string;

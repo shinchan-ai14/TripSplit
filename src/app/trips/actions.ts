@@ -55,7 +55,14 @@ export async function createTrip(input: unknown) {
 
   const supabase = createClient();
   const user = await requireUser();
-  const { name, origin, destination, startDate, endDate, baseCurrency } = parsed.data;
+  const { name, origin, destination, startDate, endDate, baseCurrency, estimatedPerPerson } = parsed.data;
+
+  let estimatedPerPersonMinor: string | null = null;
+  try {
+    estimatedPerPersonMinor = estimatedPerPerson ? decimalToMinorUnits(estimatedPerPerson).toString() : null;
+  } catch {
+    return { error: 'Enter a valid estimated cost per person, like 15000 or 15000.50' };
+  }
 
   const { data: trip, error } = await supabase
     .from('trips')
@@ -66,6 +73,7 @@ export async function createTrip(input: unknown) {
       start_date: startDate,
       end_date: endDate,
       base_currency: baseCurrency,
+      estimated_per_person_minor_units: estimatedPerPersonMinor,
       created_by: user.id,
       status: 'planning',
     })
@@ -96,19 +104,96 @@ export async function createTrip(input: unknown) {
   redirect(`/trips/${trip.id}`);
 }
 
-export async function updateTripSettings(tripId: string, updates: Partial<{ name: string; budgetDecimal: string | null }>) {
-  await requireAdmin(tripId);
+export async function updateTripSettings(
+  tripId: string,
+  updates: Partial<{ name: string; budgetDecimal: string | null; estimatedPerPersonDecimal: string | null }>
+): Promise<{ error?: string; success?: boolean }> {
+  try {
+    await requireAdmin(tripId);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message.replace(/^.*?: /, '') : 'Not allowed' };
+  }
   const supabase = createClient();
   const payload: Record<string, unknown> = {};
   if (updates.name) payload.name = updates.name;
-  if (updates.budgetDecimal !== undefined) {
-    payload.budget_minor_units = updates.budgetDecimal
-      ? decimalToMinorUnits(updates.budgetDecimal).toString()
-      : null;
+  try {
+    if (updates.budgetDecimal !== undefined) {
+      payload.budget_minor_units = updates.budgetDecimal
+        ? decimalToMinorUnits(updates.budgetDecimal).toString()
+        : null;
+    }
+    if (updates.estimatedPerPersonDecimal !== undefined) {
+      payload.estimated_per_person_minor_units = updates.estimatedPerPersonDecimal
+        ? decimalToMinorUnits(updates.estimatedPerPersonDecimal).toString()
+        : null;
+    }
+  } catch {
+    return { error: 'Enter amounts as plain numbers, like 50000 or 15000.50' };
   }
   const { error } = await supabase.from('trips').update(payload).eq('id', tripId);
   if (error) return { error: error.message };
   revalidatePath(`/trips/${tripId}`);
+  return { success: true };
+}
+
+/**
+ * Admin-only: end the trip now, even if its planned end date is still in the
+ * future. Closes the trip (so the final analytics and settlement are shown to
+ * everyone) and moves the end date up to today. The end date never moves
+ * earlier than the start date, so the database's date check always holds.
+ */
+export async function endTripEarly(tripId: string): Promise<{ error?: string; success?: boolean }> {
+  let userId: string;
+  try {
+    const { user } = await requireAdmin(tripId);
+    userId = user.id;
+  } catch (e) {
+    return { error: e instanceof Error ? e.message.replace(/^.*?: /, '') : 'Not allowed' };
+  }
+  const supabase = createClient();
+  const { data: trip } = await supabase.from('trips').select('start_date, end_date').eq('id', tripId).single();
+  if (!trip) return { error: 'Trip not found' };
+
+  // Today's date as YYYY-MM-DD in India time (the app's home timezone).
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const startDate = String(trip.start_date);
+  const plannedEnd = String(trip.end_date);
+  let newEnd = plannedEnd;
+  if (today < plannedEnd) newEnd = today < startDate ? startDate : today;
+
+  const { error } = await supabase
+    .from('trips')
+    .update({ status: 'closed', closed_at: new Date().toISOString(), end_date: newEnd })
+    .eq('id', tripId);
+  if (error) return { error: error.message };
+
+  await supabase.from('activity_logs').insert({
+    trip_id: tripId,
+    actor_id: userId,
+    action_type: 'trip_closed',
+    summary: newEnd !== plannedEnd ? 'The admin ended the trip early' : 'The admin ended the trip',
+  });
+  revalidatePath(`/trips/${tripId}`, 'layout');
+  revalidatePath('/dashboard');
+  return { success: true };
+}
+
+/**
+ * Any active member: leave the trip from now on. Uses the leave_trip()
+ * database function, which keeps the membership history and blocks the last
+ * admin from leaving while other members remain.
+ */
+export async function leaveTrip(tripId: string): Promise<{ error?: string; success?: boolean }> {
+  try {
+    await requireUser();
+  } catch {
+    return { error: 'Please log in again.' };
+  }
+  const supabase = createClient();
+  const { error } = await supabase.rpc('leave_trip', { p_trip_id: tripId });
+  if (error) return { error: error.message.replace(/^.*?: /, '') };
+  revalidatePath(`/trips/${tripId}`, 'layout');
+  revalidatePath('/dashboard');
   return { success: true };
 }
 

@@ -11,6 +11,11 @@ export const createTripSchema = z
     startDate: z.string().min(1, 'Start date is required'),
     endDate: z.string().min(1, 'End date is required'),
     baseCurrency: currencySchema,
+    estimatedPerPerson: z
+      .string()
+      .trim()
+      .regex(/^(\d+(\.\d{1,2})?)?$/, 'Enter a valid amount, like 15000 or 15000.50')
+      .optional(),
   })
   .refine((data) => new Date(data.endDate) >= new Date(data.startDate), {
     message: 'End date must be on or after the start date',

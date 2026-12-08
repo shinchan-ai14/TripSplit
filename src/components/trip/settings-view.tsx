@@ -8,9 +8,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 
-export default function SettingsView({ tripId, trip, isAdmin, currentBudgetDecimal }: any) {
+export default function SettingsView({ tripId, trip, isAdmin, currentBudgetDecimal, currentEstimateDecimal }: any) {
   const [name, setName] = useState(trip.name);
   const [budget, setBudget] = useState(currentBudgetDecimal);
+  const [estimate, setEstimate] = useState(currentEstimateDecimal ?? '');
   const [isPending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   const [closeOpen, setCloseOpen] = useState(false);
@@ -27,8 +28,16 @@ export default function SettingsView({ tripId, trip, isAdmin, currentBudgetDecim
 
   async function handleSave() {
     startTransition(async () => {
-      const result = await updateTripSettings(tripId, { name, budgetDecimal: budget || null });
-      setMessage(result?.error ?? 'Saved.');
+      const result = await updateTripSettings(tripId, {
+        name,
+        budgetDecimal: budget || null,
+        estimatedPerPersonDecimal: estimate || null,
+      });
+      if (result.error) {
+        setMessage(result.error);
+        return;
+      }
+      setMessage('Saved.');
       window.location.reload();
     });
   }
@@ -62,6 +71,15 @@ export default function SettingsView({ tripId, trip, isAdmin, currentBudgetDecim
           <div>
             <Label>Overall trip budget ({trip.base_currency}, optional)</Label>
             <Input value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="e.g. 50000" />
+          </div>
+          <div>
+            <Label>Estimated cost per person ({trip.base_currency}, optional)</Label>
+            <Input
+              value={estimate}
+              onChange={(e) => setEstimate(e.target.value)}
+              placeholder="e.g. 15000"
+              inputMode="decimal"
+            />
           </div>
           {message && <p className="text-sm text-muted-foreground">{message}</p>}
         </CardContent>

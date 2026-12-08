@@ -31,7 +31,7 @@ export default function JoinByCodePage({ params }: { params: { code: string } })
         <CardContent>
           {error && <p className="mb-3 text-sm text-destructive">{error}</p>}
           <p className="text-sm text-muted-foreground">
-            Make sure you're logged in, then confirm below to join this trip.
+            Make sure you are logged in, then confirm below to join this trip.
           </p>
         </CardContent>
         <CardFooter className="flex-col gap-2">

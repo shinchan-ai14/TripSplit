@@ -12,6 +12,11 @@ export default async function SettingsPage({ params }: { params: { tripId: strin
       trip={trip}
       isAdmin={membership?.role === 'admin'}
       currentBudgetDecimal={trip.budget_minor_units != null ? minorUnitsToDecimal(trip.budget_minor_units) : ''}
+      currentEstimateDecimal={
+        trip.estimated_per_person_minor_units != null
+          ? minorUnitsToDecimal(trip.estimated_per_person_minor_units)
+          : ''
+      }
     />
   );
 }

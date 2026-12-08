@@ -8,16 +8,28 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
-import { SUPPORTED_CURRENCIES } from '@/lib/money';
+import { SUPPORTED_CURRENCIES, type Currency } from '@/lib/money';
+import { ArrowLeft } from 'lucide-react';
+
+const CURRENCY_SYMBOL: Record<Currency, string> = { INR: '₹', USD: '$', EUR: '€', GBP: '£' };
 
 export default function NewTripPage() {
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<{
+    name: string;
+    origin: string;
+    destination: string;
+    startDate: string;
+    endDate: string;
+    baseCurrency: Currency;
+    estimatedPerPerson: string;
+  }>({
     name: '',
     origin: '',
     destination: '',
     startDate: '',
     endDate: '',
-    baseCurrency: 'INR' as const,
+    baseCurrency: 'INR',
+    estimatedPerPerson: '',
   });
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -34,15 +46,18 @@ export default function NewTripPage() {
   }
 
   return (
-    <div className="min-h-screen bg-muted px-4 py-10">
+    <div className="px-4 py-8">
       <div className="mx-auto max-w-lg">
-        <Link href="/dashboard" className="mb-4 inline-block text-sm text-muted-foreground hover:text-foreground">
-          ← Back to dashboard
+        <Link
+          href="/dashboard"
+          className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" /> Back to dashboard
         </Link>
         <Card>
           <CardHeader>
             <CardTitle>Create a new trip</CardTitle>
-            <CardDescription>You'll become the Trip Admin and get a shareable invite link.</CardDescription>
+            <CardDescription>You will become the Trip Admin and get a shareable invite link.</CardDescription>
           </CardHeader>
           <form onSubmit={handleSubmit}>
             <CardContent className="flex flex-col gap-4">
@@ -102,7 +117,10 @@ export default function NewTripPage() {
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Base currency</Label>
-                <Select value={form.baseCurrency} onValueChange={(v) => setForm({ ...form, baseCurrency: v as any })}>
+                <Select
+                  value={form.baseCurrency}
+                  onValueChange={(v) => setForm({ ...form, baseCurrency: v as Currency })}
+                >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {SUPPORTED_CURRENCIES.map((c) => (
@@ -110,6 +128,26 @@ export default function NewTripPage() {
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="estimatedPerPerson">Estimated cost per person (optional)</Label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                    {CURRENCY_SYMBOL[form.baseCurrency]}
+                  </span>
+                  <Input
+                    id="estimatedPerPerson"
+                    inputMode="decimal"
+                    className="pl-7"
+                    placeholder="15000"
+                    value={form.estimatedPerPerson}
+                    onChange={(e) => setForm({ ...form, estimatedPerPerson: e.target.value })}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Roughly how much one person will spend over the whole trip. Used to track spending
+                  against your plan. It never changes who owes whom.
+                </p>
               </div>
               {error && <p className="text-sm text-destructive">{error}</p>}
             </CardContent>

@@ -33,6 +33,14 @@ early. TripSplit solves all of this with one shared, database-backed workspace p
   not just hidden buttons.
 - Mark a member as "left" with an exact timestamp (membership history is kept, never
   deleted) and reactivate them later.
+- **Leave a trip mid-trip**: any member can leave from the trip header. They stop being
+  included in new expenses from that moment, keep their history, and can still view the
+  trip. The last admin must hand over admin rights before leaving.
+- **End trip early** (admin): closes the trip before its planned end date and moves the
+  end date to today, so the final analytics and settlement appear immediately.
+- **Estimated cost per person**: optional, set when creating a trip (or later in Settings),
+  and shown on the Overview next to your actual share so far. It never affects balances.
+- **Top bar on every page**: your name, a Dashboard link, Switch account and Log out.
 
 **Multi-stop itinerary**
 - Unlimited intermediate stops: Origin → Stop 1 → … → Destination.
@@ -341,3 +349,28 @@ After running `npm run seed`:
 Password for all demo accounts: `TripSplit2026!`
 
 No real user data is used anywhere in the seed script.
+
+## 18. Troubleshooting: signup/login failing with "email rate limit exceeded" or stuck on login
+
+Supabase projects use a shared, heavily-rate-limited email service by default (a
+handful of emails per hour) for sign-up confirmation and password-reset mail. On a
+fresh project this limit is hit almost immediately during testing, which causes two
+symptoms:
+
+- **Sign-up fails outright** with the error `email rate limit exceeded`.
+- **Login fails** with `Email not confirmed` — the account was created, but Supabase
+  requires clicking a confirmation link in an email that was never delivered (same
+  rate limit). The login error used to be hidden behind a generic "Incorrect email or
+  password" message; this has been fixed so the real reason is shown.
+
+**Fix for local testing / hackathon demos** — in your Supabase project dashboard:
+**Authentication → Providers → Email**, turn **Confirm email** OFF. New accounts can
+then log in immediately after signing up, with no email involved. For a real
+production deployment, configure your own SMTP provider instead
+(**Authentication → Settings → SMTP Settings**) so confirmation/reset emails send
+reliably without Supabase's shared-service limits.
+
+The **"Explore Demo"** button on the landing page signs in directly as the seeded
+`aman@tripsplit.demo` account (`scripts/seed-demo.ts`) — it does not depend on email
+at all. If you see "The demo account is not set up on this deployment yet," it means
+`npm run seed` has not been run against this Supabase project yet.

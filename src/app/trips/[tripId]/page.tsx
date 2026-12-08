@@ -26,6 +26,13 @@ export default async function TripOverviewPage({ params }: { params: { tripId: s
   const remainingBudget = trip.budget_minor_units != null
     ? BigInt(trip.budget_minor_units) - totalExpenses
     : null;
+  const estimatePerPerson: bigint | null =
+    trip.estimated_per_person_minor_units != null ? BigInt(trip.estimated_per_person_minor_units) : null;
+  const myConsumed: bigint = balances[user!.id]?.consumed ?? 0n;
+  const estimateHint =
+    estimatePerPerson != null
+      ? `Your share so far: ${formatMoney(myConsumed, trip.base_currency)}`
+      : 'Set it in Settings';
   const recentExpenses = expenses.slice(0, 5);
   const upcomingStops = stops.filter((s: any) => s.arrival_at && new Date(s.arrival_at) >= new Date()).slice(0, 4);
 
@@ -45,7 +52,7 @@ export default async function TripOverviewPage({ params }: { params: { tripId: s
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard label="Members" value={String(activeMembers.length)} />
         <StatCard label="Total expenses" value={formatMoney(totalExpenses, trip.base_currency)} />
         <StatCard
@@ -57,6 +64,12 @@ export default async function TripOverviewPage({ params }: { params: { tripId: s
           label="Budget remaining"
           value={remainingBudget != null ? formatMoney(remainingBudget, trip.base_currency) : 'Not set'}
           tone={remainingBudget != null && remainingBudget < 0n ? 'destructive' : undefined}
+        />
+        <StatCard
+          label="Estimate per person"
+          value={estimatePerPerson != null ? formatMoney(estimatePerPerson, trip.base_currency) : 'Not set'}
+          hint={estimateHint}
+          hintTone={estimatePerPerson != null && myConsumed > estimatePerPerson ? 'destructive' : undefined}
         />
       </div>
 
@@ -126,7 +139,19 @@ export default async function TripOverviewPage({ params }: { params: { tripId: s
   );
 }
 
-function StatCard({ label, value, tone }: { label: string; value: string; tone?: 'success' | 'destructive' }) {
+function StatCard({
+  label,
+  value,
+  tone,
+  hint,
+  hintTone,
+}: {
+  label: string;
+  value: string;
+  tone?: 'success' | 'destructive';
+  hint?: string;
+  hintTone?: 'destructive';
+}) {
   return (
     <Card>
       <CardContent className="pt-5">
@@ -134,6 +159,11 @@ function StatCard({ label, value, tone }: { label: string; value: string; tone?:
         <p className={`mt-1 text-xl font-bold ${tone === 'success' ? 'text-success' : tone === 'destructive' ? 'text-destructive' : 'text-foreground'}`}>
           {value}
         </p>
+        {hint && (
+          <p className={`mt-1 text-xs ${hintTone === 'destructive' ? 'text-destructive' : 'text-muted-foreground'}`}>
+            {hint}
+          </p>
+        )}
       </CardContent>
     </Card>
   );

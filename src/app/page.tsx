@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { signInDemo } from '@/app/(auth)/actions';
 import { Map, Receipt, Users, Scale, Route, Sparkles } from 'lucide-react';
 
 const FEATURES = [
@@ -77,9 +78,11 @@ export default function LandingPage() {
           <Link href="/signup">
             <Button size="lg" variant="accent">Create a Trip</Button>
           </Link>
-          <Link href="/login?demo=1">
-            <Button size="lg" variant="outline">Explore Demo</Button>
-          </Link>
+          <form action={signInDemo}>
+            <Button type="submit" size="lg" variant="outline">
+              Explore Demo
+            </Button>
+          </form>
         </div>
       </section>
 

@@ -33,7 +33,24 @@ export async function signIn(formData: FormData) {
 
   const supabase = createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) return { error: 'Incorrect email or password.' };
+  if (error) return { error: error.message };
+  redirect('/dashboard');
+}
+
+/**
+ * Signs in as the seeded demo account (see scripts/seed-demo.ts) so "Explore
+ * Demo" on the landing page leads to a real, working trip instead of
+ * bouncing back to an empty login form.
+ */
+export async function signInDemo() {
+  const supabase = createClient();
+  const { error } = await supabase.auth.signInWithPassword({
+    email: 'aman@tripsplit.demo',
+    password: 'TripSplit2026!',
+  });
+  if (error) {
+    redirect('/login?demoUnavailable=1');
+  }
   redirect('/dashboard');
 }
 
@@ -41,6 +58,13 @@ export async function signOut() {
   const supabase = createClient();
   await supabase.auth.signOut();
   redirect('/');
+}
+
+/** Logs out and goes straight to the login page, so a different account can sign in. */
+export async function switchAccount() {
+  const supabase = createClient();
+  await supabase.auth.signOut();
+  redirect('/login');
 }
 
 export async function requestPasswordReset(formData: FormData) {
