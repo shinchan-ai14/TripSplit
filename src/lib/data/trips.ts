@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { computeBalances, type MemberBalance } from '@/lib/balances';
 import { simplifyDebts, type Transfer } from '@/lib/settlement';
 import { isActiveMember, isAdmin } from '@/lib/permissions';
+import { isUuid } from '@/lib/validations';
 import type {
   ActivityLog,
   Expense,
@@ -23,8 +24,6 @@ import type {
  * is only fetched once per request. Row level security in the database
  * decides what each user can read; these functions never use the service key.
  */
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type MemberWithProfile = TripMember & { profile: Pick<Profile, 'display_name' | 'avatar_url'> | null };
 export type ExpenseWithPayer = Expense & { payer: Pick<Profile, 'display_name'> | null };
@@ -63,7 +62,7 @@ export const getMyTrips = cache(async (): Promise<TripSummary[]> => {
 
 export const getTripWithMembers = cache(
   async (tripId: string): Promise<{ trip: Trip; members: MemberWithProfile[] } | null> => {
-    if (!UUID_RE.test(tripId)) return null;
+    if (!isUuid(tripId)) return null;
     const supabase = createClient();
     const { data: trip } = await supabase.from('trips').select('*').eq('id', tripId).maybeSingle();
     if (!trip) return null;

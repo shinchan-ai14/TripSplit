@@ -1,6 +1,5 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { todayIST } from './time';
 
 /** shadcn/ui's standard class-merge helper. */
 export function cn(...inputs: ClassValue[]) {
@@ -31,9 +30,4 @@ export function safeRedirectPath(value: unknown, fallback = '/dashboard'): strin
  */
 export function toPlainJSON<T>(value: T): T {
   return JSON.parse(JSON.stringify(value, (_key, v) => (typeof v === 'bigint' ? v.toString() : v)));
-}
-
-/** Today's date in India as YYYY-MM-DD. */
-export function todayInIndia(): string {
-  return todayIST();
 }

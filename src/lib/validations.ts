@@ -1,6 +1,13 @@
 /** Shared Zod validation schemas, used by the forms and re-checked by the server actions. */
 import { z } from 'zod';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** True when the value is a UUID string (all database ids are UUIDs). */
+export function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && UUID_RE.test(value);
+}
+
 /** Largest single amount accepted: 1,00,00,000 in the trip currency, in minor units. */
 export const MAX_AMOUNT_MINOR = BigInt(1000000000);
 

@@ -1,13 +1,6 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-
-/** Paths on this site only, so ?next= cannot send people to another website. */
-function safeNext(value: string | null): string {
-  if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\') || /[\r\n\t]/.test(value)) {
-    return '/dashboard';
-  }
-  return value;
-}
+import { safeRedirectPath } from '@/lib/utils';
 
 /** Refreshes the Supabase auth session cookie on every request and protects signed-in pages. */
 export async function updateSession(request: NextRequest) {
@@ -49,7 +42,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (isAuthRoute && data.user) {
-    return NextResponse.redirect(new URL(safeNext(request.nextUrl.searchParams.get('next')), request.url));
+    return NextResponse.redirect(new URL(safeRedirectPath(request.nextUrl.searchParams.get('next')), request.url));
   }
 
   return response;
