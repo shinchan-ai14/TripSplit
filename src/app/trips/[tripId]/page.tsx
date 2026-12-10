@@ -199,9 +199,9 @@ export default async function TripOverviewPage({ params }: { params: { tripId: s
             {activity.length === 0 ? (
               <p className="text-sm text-muted-foreground">No activity yet.</p>
             ) : (
-              <ul className="flex flex-col gap-2.5">
+              <ul className="flex flex-col divide-y divide-border">
                 {activity.map((a) => (
-                  <li key={a.id} className="text-sm">
+                  <li key={a.id} className="py-2.5 text-sm first:pt-0 last:pb-0">
                     <p className="text-foreground">{a.summary}</p>
                     <p className="text-xs text-muted-foreground">{formatDateTimeIST(a.created_at)}</p>
                   </li>
