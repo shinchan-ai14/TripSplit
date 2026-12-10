@@ -6,6 +6,7 @@ import { signIn } from '../actions';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/logo';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Label } from '@/components/ui/label';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 
@@ -52,7 +53,7 @@ export default function LoginPage({ searchParams }: { searchParams?: { next?: st
                   Forgot password?
                 </Link>
               </div>
-              <Input id="password" name="password" type="password" required maxLength={72} autoComplete="current-password" />
+              <PasswordInput id="password" name="password" required maxLength={72} autoComplete="current-password" />
             </div>
             {error && (
               <p role="alert" className="text-sm text-destructive">

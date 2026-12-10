@@ -18,6 +18,7 @@ export default async function BalancesPage({ params }: { params: { tripId: strin
   return (
     <BalancesView
       tripId={params.tripId}
+      tripName={trip.name}
       currency={trip.base_currency}
       tripStartDate={trip.start_date}
       members={members}

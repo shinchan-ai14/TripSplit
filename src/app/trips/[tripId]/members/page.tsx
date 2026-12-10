@@ -1,5 +1,6 @@
 import { requireTripAccess } from '@/lib/data/trips';
 import { createClient } from '@/lib/supabase/server';
+import { getFriendships } from '@/lib/data/friends';
 import MembersView from '@/components/trip/members-view';
 
 export default async function MembersPage({ params }: { params: { tripId: string } }) {
@@ -15,6 +16,15 @@ export default async function MembersPage({ params }: { params: { tripId: string
     .limit(1);
   const inviteCode = (invites?.[0] as { code: string } | undefined)?.code ?? null;
 
+  // Friends who are not on the trip right now can be added in one tap.
+  const onTrip = new Set(members.filter((m) => m.status === 'active').map((m) => m.user_id));
+  const invitableFriends =
+    isActive && !isClosed
+      ? (await getFriendships()).items
+          .filter((f) => f.status === 'friends' && !onTrip.has(f.user_id))
+          .map((f) => ({ userId: f.user_id, displayName: f.display_name, username: f.username }))
+      : [];
+
   return (
     <MembersView
       tripId={params.tripId}
@@ -24,6 +34,7 @@ export default async function MembersPage({ params }: { params: { tripId: string
       isClosed={isClosed}
       currentUserId={userId}
       inviteCode={inviteCode}
+      invitableFriends={invitableFriends}
     />
   );
 }

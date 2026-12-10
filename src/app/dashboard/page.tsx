@@ -9,6 +9,7 @@ import {
   getMyTrips,
   type TripSummary,
 } from '@/lib/data/trips';
+import { getFriendships } from '@/lib/data/friends';
 import { formatMoney, sumMinorUnits } from '@/lib/money';
 import { formatTripRange, tripPhase, TRIP_PHASE_BADGE, TRIP_PHASE_LABEL, type TripPhase } from '@/lib/time';
 import { Button } from '@/components/ui/button';
@@ -17,13 +18,16 @@ import { Badge } from '@/components/ui/badge';
 import { StatCard } from '@/components/ui/stat-card';
 import AppHeader from '@/components/app-header';
 import JoinTripForm from '@/components/trip/join-trip-form';
-import { ArrowDownLeft, ArrowUpRight, ArrowRight, CalendarDays, Compass, Luggage, Plus } from 'lucide-react';
+import FriendsPanel from '@/components/friends/friends-panel';
+import { ArrowDownLeft, ArrowUpRight, ArrowRight, CalendarDays, Compass, Luggage, Plus, Users } from 'lucide-react';
 
 export const metadata: Metadata = { title: 'Dashboard' };
 
 interface TripCardData extends TripSummary {
   phase: TripPhase;
   total: bigint;
+  /** The signed-in user's own share of this trip's expenses. */
+  mySpend: bigint;
   myBalance: bigint;
   expenseCount: number;
 }
@@ -35,7 +39,8 @@ const PHASE_ORDER: Record<TripPhase, number> = { ongoing: 0, upcoming: 1, finish
 export default async function DashboardPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
-  const [profile, trips] = await Promise.all([getCurrentProfile(), getMyTrips()]);
+  const [profile, trips, friendships] = await Promise.all([getCurrentProfile(), getMyTrips(), getFriendships()]);
+  const incomingRequests = friendships.items.filter((f) => f.status === 'incoming').length;
 
   const cards: TripCardData[] = await Promise.all(
     trips.map(async (trip) => {
@@ -44,6 +49,7 @@ export default async function DashboardPage() {
         ...trip,
         phase: tripPhase(trip.status, trip.start_date, trip.end_date),
         total: sumMinorUnits(expenses.map((e) => e.amount_minor_units)),
+        mySpend: BigInt(balances[user.id]?.consumed ?? ZERO),
         myBalance: balances[user.id]?.netBalance ?? ZERO,
         expenseCount: expenses.length,
       };
@@ -82,6 +88,17 @@ export default async function DashboardPage() {
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
+              <Button asChild variant="outline" size="lg" className="border-white/40 bg-white/10 text-white backdrop-blur hover:bg-white/20">
+                <Link href="#friends">
+                  <Users className="h-4 w-4" aria-hidden="true" /> Friends
+                  {incomingRequests > 0 && (
+                    <span className="bg-sunset ml-1 rounded-full px-2 py-0.5 text-xs font-semibold text-white">
+                      {incomingRequests}
+                      <span className="sr-only"> new friend requests</span>
+                    </span>
+                  )}
+                </Link>
+              </Button>
               <JoinTripForm size="lg" className="border-white/40 bg-white/10 text-white backdrop-blur hover:bg-white/20" />
               <Button asChild variant="accent" size="lg">
                 <Link href="/trips/new">
@@ -126,6 +143,8 @@ export default async function DashboardPage() {
             {closed.length > 0 && <TripGrid title="Completed" trips={closed} />}
           </>
         )}
+
+        <FriendsPanel friendships={friendships.items} myUsername={profile?.username ?? null} available={friendships.available} />
       </main>
     </div>
   );
@@ -187,6 +206,12 @@ function TripCard({ trip }: { trip: TripCardData }) {
               <dd className="tabular font-semibold">{formatMoney(trip.total, trip.base_currency)}</dd>
             </div>
             <div>
+              <dt className="text-xs text-muted-foreground">You spent</dt>
+              <dd className="tabular font-semibold" title="Your share of this trip's expenses">
+                {formatMoney(trip.mySpend, trip.base_currency)}
+              </dd>
+            </div>
+            <div className="col-span-2 border-t border-border/60 pt-2">
               <dt className="text-xs text-muted-foreground">Your balance</dt>
               <dd
                 className={`tabular font-semibold ${balance > ZERO ? 'text-success' : balance < ZERO ? 'text-destructive' : 'text-muted-foreground'}`}

@@ -9,7 +9,6 @@ import {
 import { formatMoney, sumMinorUnits } from '@/lib/money';
 import { formatDateIST, formatDateTimeIST } from '@/lib/time';
 import { EXPENSE_CATEGORIES } from '@/lib/types';
-import { memberNamer } from '@/lib/members';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatCard } from '@/components/ui/stat-card';
@@ -33,7 +32,7 @@ export default async function TripOverviewPage({ params }: { params: { tripId: s
   const remaining = budget != null ? budget - total : null;
   const budgetUsedPct = budget && budget > BigInt(0) ? Number((total * BigInt(100)) / budget) : null;
   const estimate = trip.estimated_per_person_minor_units != null ? BigInt(trip.estimated_per_person_minor_units) : null;
-  const nameOf = memberNamer(members);
+  const nameOf = (id: string) => members.find((m) => m.user_id === id)?.profile?.display_name ?? 'Former member';
   const categoryLabel = (c: string) => EXPENSE_CATEGORIES.find((x) => x.value === c)?.label ?? c;
   const canEdit = isActive && !isClosed;
   const upcoming = stops.filter((s) => s.arrival_at && Date.parse(s.arrival_at) >= Date.now()).slice(0, 4);

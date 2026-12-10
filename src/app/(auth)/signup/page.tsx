@@ -6,6 +6,8 @@ import { signUp } from '../actions';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/logo';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
+import { USERNAME_PATTERN } from '@/lib/profile-rules';
 import { Label } from '@/components/ui/label';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 
@@ -46,15 +48,40 @@ export default function SignupPage({ searchParams }: { searchParams?: { next?: s
                 <Input id="displayName" name="displayName" type="text" required maxLength={60} autoComplete="name" />
               </div>
               <div className="flex flex-col gap-1.5">
+                <Label htmlFor="username">User ID</Label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground" aria-hidden="true">
+                    @
+                  </span>
+                  <Input
+                    id="username"
+                    name="username"
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={30}
+                    pattern={USERNAME_PATTERN}
+                    title="3 to 30 letters, numbers, underscores (_) or full stops (.)"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    className="pl-7"
+                    aria-describedby="username-hint"
+                  />
+                </div>
+                <p id="username-hint" className="text-xs text-muted-foreground">
+                  Friends find you with this. Letters, numbers, _ and . only.
+                </p>
+              </div>
+              <div className="flex flex-col gap-1.5">
                 <Label htmlFor="email">Email</Label>
                 <Input id="email" name="email" type="email" required maxLength={254} autoComplete="email" />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="password">Password</Label>
-                <Input
+                <PasswordInput
                   id="password"
                   name="password"
-                  type="password"
                   required
                   minLength={8}
                   maxLength={72}

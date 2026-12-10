@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { safeRedirectPath } from '@/lib/utils';
+import { normalizeUsername, usernameError } from '@/lib/profile-rules';
 
 type AuthResult = { error?: string; success?: string };
 
@@ -28,20 +29,32 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
   const email = readForm(formData, 'email').trim().toLowerCase();
   const password = readForm(formData, 'password');
   const displayName = readForm(formData, 'displayName').trim();
+  const username = normalizeUsername(readForm(formData, 'username'));
   const next = safeRedirectPath(readForm(formData, 'next'));
 
   if (!displayName) return { error: 'Enter your name.' };
   if (displayName.length > 60) return { error: 'Your name can be at most 60 characters.' };
+  const badUsername = usernameError(username);
+  if (badUsername) return { error: badUsername };
   if (!EMAIL_RE.test(email)) return { error: 'Enter a valid email address.' };
   if (password.length < 8) return { error: 'Your password must be at least 8 characters.' };
   if (password.length > 72) return { error: 'Your password can be at most 72 characters.' };
 
   const supabase = createClient();
+  const { data: available, error: availabilityError } = await supabase.rpc('is_username_available', {
+    p_username: username,
+  });
+  if (availabilityError) {
+    console.error('[TripSplit sign-up]', availabilityError.message);
+    return { error: 'Sign-up is being updated. Please try again in a few minutes.' };
+  }
+  if (available !== true) return { error: 'That user ID is already taken. Try another one.' };
+
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
-      data: { display_name: displayName },
+      data: { display_name: displayName, username },
       emailRedirectTo: `${siteOrigin()}/auth/callback?next=${encodeURIComponent(next)}`,
     },
   });
