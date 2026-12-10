@@ -2,7 +2,9 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { markMemberLeft, reactivateMember, setMemberRole } from '@/app/trips/actions';
+import { addFriendToTrip } from '@/app/friends/actions';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -12,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/toast';
 import { dateTimeLocalToIso, formatDateTimeIST, toDateTimeLocalValue } from '@/lib/time';
-import { Copy, UserMinus, UserCheck, Shield, ShieldOff } from 'lucide-react';
+import { Copy, UserMinus, UserCheck, UserPlus, Shield, ShieldOff } from 'lucide-react';
 
 interface Member {
   id: string;
@@ -21,7 +23,13 @@ interface Member {
   status: string;
   joined_at: string;
   left_at: string | null;
-  profile?: { display_name: string } | null;
+  profile?: { display_name: string; username?: string | null } | null;
+}
+
+interface InvitableFriend {
+  userId: string;
+  displayName: string;
+  username: string | null;
 }
 
 export default function MembersView({
@@ -32,6 +40,7 @@ export default function MembersView({
   isClosed,
   currentUserId,
   inviteCode,
+  invitableFriends = [],
 }: {
   tripId: string;
   members: Member[];
@@ -40,6 +49,7 @@ export default function MembersView({
   isClosed: boolean;
   currentUserId: string;
   inviteCode: string | null;
+  invitableFriends?: InvitableFriend[];
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -141,6 +151,50 @@ export default function MembersView({
           </CardContent>
         </Card>
       )}
+
+      {canInvite && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Invite friends</CardTitle>
+            <CardDescription>
+              Add a friend straight to this trip. Like anyone who joins mid-trip, they only share expenses from the moment they are added.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            {invitableFriends.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {'No friends to add. Find friends by their user ID on your '}
+                <Link href="/dashboard#friends" className="font-medium text-primary hover:underline">
+                  dashboard
+                </Link>
+                .
+              </p>
+            ) : (
+              invitableFriends.map((f) => (
+                <div key={f.userId} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-2.5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar className="h-9 w-9">
+                      <AvatarFallback className="text-xs">{(f.displayName.trim()[0] ?? '?').toUpperCase()}</AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-foreground">{f.displayName}</p>
+                      {f.username && <p className="truncate text-xs text-muted-foreground">@{f.username}</p>}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={isPending}
+                    onClick={() => runAction(() => addFriendToTrip(tripId, f.userId), `${f.displayName} was added to the trip`)}
+                  >
+                    <UserPlus className="h-4 w-4" aria-hidden="true" /> Add to trip
+                  </Button>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      )}
       {isClosed && <p className="text-sm text-muted-foreground">This trip is closed, so nobody new can join and members cannot be changed.</p>}
 
       <Card>
@@ -156,6 +210,7 @@ export default function MembersView({
                     {m.user_id === currentUserId ? ' (you)' : ''}
                   </p>
                   <p className="text-xs text-muted-foreground">
+                    {m.profile?.username ? `@${m.profile.username} · ` : ''}
                     {`Joined ${formatDateTimeIST(m.joined_at)}${m.left_at ? ` · Left ${formatDateTimeIST(m.left_at)}` : ''}`}
                   </p>
                 </div>

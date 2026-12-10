@@ -1,6 +1,13 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { safeRedirectPath } from '@/lib/utils';
+
+/** Paths on this site only, so ?next= cannot send people to another website. */
+function safeNext(value: string | null): string {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\') || /[\r\n\t]/.test(value)) {
+    return '/dashboard';
+  }
+  return value;
+}
 
 /** Refreshes the Supabase auth session cookie on every request and protects signed-in pages. */
 export async function updateSession(request: NextRequest) {
@@ -32,7 +39,8 @@ export async function updateSession(request: NextRequest) {
   const path = request.nextUrl.pathname;
 
   // /join is protected too, so an invite link survives the trip to the login page.
-  const isProtectedRoute = path.startsWith('/dashboard') || path.startsWith('/trips') || path.startsWith('/join');
+  const isProtectedRoute =
+    path.startsWith('/dashboard') || path.startsWith('/trips') || path.startsWith('/join') || path.startsWith('/profile');
   const isAuthRoute = path.startsWith('/login') || path.startsWith('/signup');
 
   if (isProtectedRoute && !data.user) {
@@ -42,7 +50,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (isAuthRoute && data.user) {
-    return NextResponse.redirect(new URL(safeRedirectPath(request.nextUrl.searchParams.get('next')), request.url));
+    return NextResponse.redirect(new URL(safeNext(request.nextUrl.searchParams.get('next')), request.url));
   }
 
   return response;

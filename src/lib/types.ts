@@ -13,6 +13,29 @@ export interface Profile {
   id: string;
   display_name: string;
   avatar_url: string | null;
+  /** Public user ID that friends search for. Null for accounts made before user IDs existed. */
+  username: string | null;
+  /** Shown to trip-mates when they settle up with this person. */
+  upi_id: string | null;
+  created_at: string;
+}
+
+export type FriendStatus = 'friends' | 'incoming' | 'outgoing';
+
+export interface UserSearchResult {
+  user_id: string;
+  display_name: string;
+  username: string;
+  relation: FriendStatus | 'none';
+  friendship_id: string | null;
+}
+
+export interface Friendship {
+  friendship_id: string;
+  user_id: string;
+  display_name: string;
+  username: string | null;
+  status: FriendStatus;
   created_at: string;
 }
 

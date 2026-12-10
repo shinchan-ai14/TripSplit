@@ -31,6 +31,12 @@ export function cleanDbError(message: string | undefined | null): string {
   if (message.includes('row-level security')) return 'You do not have permission to do that.';
   if (message.includes('violates check constraint')) return 'Some of the values are not allowed. Check the form and try again.';
   if (message.includes('violates foreign key')) return 'That item no longer exists. Refresh the page and try again.';
+  if (message.includes('schema cache') || /function .* does not exist/.test(message)) {
+    console.error('[TripSplit database setup]', message);
+    return 'The database is missing an update. Run the latest SQL migration in Supabase, then try again.';
+  }
+  // Unknown database error: keep the details in the server logs (Vercel > Logs).
+  console.error('[TripSplit database error]', message);
   return GENERIC;
 }
 

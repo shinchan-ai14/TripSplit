@@ -5,7 +5,6 @@ import { createClient } from '@/lib/supabase/server';
 import { computeBalances, type MemberBalance } from '@/lib/balances';
 import { simplifyDebts, type Transfer } from '@/lib/settlement';
 import { isActiveMember, isAdmin } from '@/lib/permissions';
-import { isUuid } from '@/lib/validations';
 import type {
   ActivityLog,
   Expense,
@@ -25,7 +24,11 @@ import type {
  * decides what each user can read; these functions never use the service key.
  */
 
-export type MemberWithProfile = TripMember & { profile: Pick<Profile, 'display_name' | 'avatar_url'> | null };
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type MemberWithProfile = TripMember & {
+  profile: (Pick<Profile, 'display_name' | 'avatar_url'> & Partial<Pick<Profile, 'username' | 'upi_id'>>) | null;
+};
 export type ExpenseWithPayer = Expense & { payer: Pick<Profile, 'display_name'> | null };
 export type ActivityWithActor = ActivityLog & { actor: Pick<Profile, 'display_name'> | null };
 export type TripSummary = Trip & { myRole: TripMember['role']; myStatus: TripMember['status'] };
@@ -62,18 +65,24 @@ export const getMyTrips = cache(async (): Promise<TripSummary[]> => {
 
 export const getTripWithMembers = cache(
   async (tripId: string): Promise<{ trip: Trip; members: MemberWithProfile[] } | null> => {
-    if (!isUuid(tripId)) return null;
+    if (!UUID_RE.test(tripId)) return null;
     const supabase = createClient();
     const { data: trip } = await supabase.from('trips').select('*').eq('id', tripId).maybeSingle();
     if (!trip) return null;
 
-    const { data: members } = await supabase
-      .from('trip_members')
-      .select('*, profile:profiles(display_name, avatar_url)')
-      .eq('trip_id', tripId)
-      .order('joined_at', { ascending: true });
+    const loadMembers = (profileColumns: string) =>
+      supabase
+        .from('trip_members')
+        .select(`*, profile:profiles(${profileColumns})`)
+        .eq('trip_id', tripId)
+        .order('joined_at', { ascending: true });
 
-    return { trip: trip as Trip, members: (members ?? []) as MemberWithProfile[] };
+    const full = await loadMembers('display_name, avatar_url, username, upi_id');
+    // Before migration 0007 runs, the user ID and UPI columns do not exist yet.
+    // Fall back to the old columns so trip pages keep working.
+    const members = full.error ? (await loadMembers('display_name, avatar_url')).data : full.data;
+
+    return { trip: trip as Trip, members: (members ?? []) as unknown as MemberWithProfile[] };
   }
 );
 

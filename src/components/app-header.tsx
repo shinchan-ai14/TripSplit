@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { getCurrentUser, getCurrentProfile } from '@/lib/data/trips';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Logo } from '@/components/logo';
@@ -7,7 +8,8 @@ import UserMenu from '@/components/user-menu';
 /**
  * Top bar shown on every signed-in page. The TripSplit logo on the left is
  * the link back to the dashboard. On the right: the light/dark switch, the
- * signed-in user's name, and a three-dot menu (Switch account, Log out).
+ * signed-in user's name (a link to their profile), and a three-dot menu
+ * (Profile, Switch account, Log out).
  * `children` adds context next to the logo, such as the trip name.
  */
 export default async function AppHeader({ children }: { children?: React.ReactNode }) {
@@ -29,7 +31,12 @@ export default async function AppHeader({ children }: { children?: React.ReactNo
 
           {user && (
             <>
-              <div className="ml-1 flex items-center gap-2 border-l border-border pl-3">
+              <Link
+                href="/profile"
+                title="Your profile"
+                aria-label={`${displayName}, open your profile`}
+                className="ml-1 flex items-center gap-2 rounded-md border-l border-border py-1 pl-3 pr-2 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 <Avatar className="h-8 w-8 ring-2 ring-accent/30">
                   <AvatarFallback className="text-xs" aria-hidden="true">
                     {initial}
@@ -38,7 +45,7 @@ export default async function AppHeader({ children }: { children?: React.ReactNo
                 <span className="max-w-[5.5rem] truncate text-xs font-medium text-foreground sm:max-w-[10rem] sm:text-sm">
                   {displayName}
                 </span>
-              </div>
+              </Link>
               <UserMenu displayName={displayName} email={user.email ?? null} />
             </>
           )}

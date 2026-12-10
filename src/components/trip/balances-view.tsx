@@ -1,11 +1,12 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
-import { memberNamer } from '@/lib/members';
+import { useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { recordSettlementPayment } from '@/app/trips/actions';
 import { formatMoney, minorUnitsToDecimal } from '@/lib/money';
 import { formatDateIST, todayIST } from '@/lib/time';
+import { upiPayLink } from '@/lib/profile-rules';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -13,9 +14,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/toast';
-import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Copy, Smartphone, Wallet } from 'lucide-react';
 
-interface Member { user_id: string; profile?: { display_name: string } | null }
+interface Member { user_id: string; profile?: { display_name: string; upi_id?: string | null } | null }
 // Values are strings at runtime (see toPlainJSON); bigint is listed so the
 // server-side types are accepted as-is.
 interface Balance { userId: string; paid: string | number | bigint; consumed: string | number | bigint; netBalance: string | number | bigint }
@@ -24,6 +25,7 @@ interface Payment { id: string; from_user_id: string; to_user_id: string; amount
 
 export default function BalancesView({
   tripId,
+  tripName = 'TripSplit',
   currency,
   tripStartDate,
   members,
@@ -34,6 +36,7 @@ export default function BalancesView({
   isAdmin,
 }: {
   tripId: string;
+  tripName?: string;
   currency: string;
   tripStartDate: string;
   members: Member[];
@@ -45,7 +48,7 @@ export default function BalancesView({
 }) {
   const router = useRouter();
   const { toast } = useToast();
-  const nameOf = useMemo(() => memberNamer(members), [members]);
+  const nameOf = (id: string) => members.find((m) => m.user_id === id)?.profile?.display_name ?? 'Former member';
   const [isPending, startTransition] = useTransition();
   const [target, setTarget] = useState<Transfer | null>(null);
   const [amount, setAmount] = useState('');
@@ -54,6 +57,16 @@ export default function BalancesView({
   const [error, setError] = useState<string | null>(null);
 
   const canRecord = (t: Transfer) => isAdmin || t.from === currentUserId || t.to === currentUserId;
+  const upiOf = (id: string) => members.find((m) => m.user_id === id)?.profile?.upi_id ?? null;
+
+  async function copyUpi(upi: string) {
+    try {
+      await navigator.clipboard.writeText(upi);
+      toast({ title: 'UPI ID copied', description: upi, variant: 'success' });
+    } catch {
+      toast({ title: 'Could not copy', description: 'Select the UPI ID and copy it yourself.', variant: 'destructive' });
+    }
+  }
 
   function openRecord(t: Transfer) {
     setTarget(t);
@@ -132,21 +145,67 @@ export default function BalancesView({
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {settlement.length === 0 && <p className="text-sm text-muted-foreground">Everyone is settled up. Nothing outstanding.</p>}
-          {settlement.map((t) => (
-            <div key={`${t.from}-${t.to}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3">
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="font-medium">{nameOf(t.from)}</span>
-                <ArrowRight className="h-4 w-4 text-muted-foreground" />
-                <span className="font-medium">{nameOf(t.to)}</span>
-                <span className="ml-2 font-semibold text-accent">{formatMoney(t.amount, currency)}</span>
+          {settlement.map((t) => {
+            const upi = upiOf(t.to);
+            const payLink =
+              upi && t.from === currentUserId
+                ? upiPayLink({ upiId: upi, payeeName: nameOf(t.to), amountMinor: t.amount, currency, note: tripName })
+                : null;
+            return (
+              <div key={`${t.from}-${t.to}`} className="flex flex-col gap-2 rounded-md border border-border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="font-medium">{nameOf(t.from)}</span>
+                    <ArrowRight className="h-4 w-4 text-muted-foreground" />
+                    <span className="font-medium">{nameOf(t.to)}</span>
+                    <span className="ml-2 font-semibold text-accent">{formatMoney(t.amount, currency)}</span>
+                  </div>
+                  {canRecord(t) && (
+                    <Button size="sm" variant="outline" onClick={() => openRecord(t)}>
+                      <CheckCircle2 className="h-4 w-4" /> Mark as paid
+                    </Button>
+                  )}
+                </div>
+                {upi ? (
+                  <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted px-3 py-2 text-sm">
+                    <Wallet className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                    <span className="text-muted-foreground">{`${nameOf(t.to)}'s UPI ID:`}</span>
+                    <span className="font-medium text-foreground">{upi}</span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2"
+                      onClick={() => copyUpi(upi)}
+                      aria-label={`Copy ${nameOf(t.to)}'s UPI ID`}
+                    >
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copy
+                    </Button>
+                    {payLink && (
+                      <Button asChild size="sm" variant="accent" className="h-7 px-3">
+                        <a href={payLink}>
+                          <Smartphone className="h-3.5 w-3.5" aria-hidden="true" /> Pay with UPI app
+                        </a>
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    {t.to === currentUserId ? (
+                      <>
+                        {'You have not added a UPI ID. '}
+                        <Link href="/profile" className="font-medium text-primary hover:underline">
+                          Add it to your profile
+                        </Link>
+                        {' so others can pay you directly.'}
+                      </>
+                    ) : (
+                      `${nameOf(t.to)} has not added a UPI ID yet.`
+                    )}
+                  </p>
+                )}
               </div>
-              {canRecord(t) && (
-                <Button size="sm" variant="outline" onClick={() => openRecord(t)}>
-                  <CheckCircle2 className="h-4 w-4" /> Mark as paid
-                </Button>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </CardContent>
       </Card>
 

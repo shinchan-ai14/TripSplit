@@ -1,6 +1,7 @@
 'use client';
 
 import { useTransition } from 'react';
+import Link from 'next/link';
 import { signOut, switchAccount } from '@/app/(auth)/actions';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,11 +12,11 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
-import { MoreVertical, Repeat, LogOut } from 'lucide-react';
+import { MoreVertical, Repeat, LogOut, UserRound } from 'lucide-react';
 
 /**
  * Three-dot button in the top-right corner. Opens a menu with the signed-in
- * user's details, Switch account and Log out.
+ * user's details, Profile, Switch account and Log out.
  */
 export default function UserMenu({ displayName, email }: { displayName: string; email: string | null }) {
   const [isPending, startTransition] = useTransition();
@@ -33,6 +34,11 @@ export default function UserMenu({ displayName, email }: { displayName: string; 
           {email && <p className="truncate text-xs font-normal text-muted-foreground">{email}</p>}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/profile">
+            <UserRound className="h-4 w-4" /> Profile
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem
           disabled={isPending}
           onSelect={() => startTransition(async () => { await switchAccount(); })}
