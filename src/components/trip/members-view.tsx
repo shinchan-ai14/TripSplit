@@ -164,7 +164,7 @@ export default function MembersView({
             {invitableFriends.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 {'No friends to add. Find friends by their user ID on your '}
-                <Link href="/dashboard#friends" className="font-medium text-primary hover:underline">
+                <Link href="/dashboard?friends=open" className="font-medium text-primary hover:underline">
                   dashboard
                 </Link>
                 .

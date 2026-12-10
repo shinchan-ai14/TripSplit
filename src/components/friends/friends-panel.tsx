@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { removeFriendship, respondToFriendRequest, searchUsers, sendFriendRequest } from '@/app/friends/actions';
 import type { Friendship, UserSearchResult } from '@/lib/types';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,7 @@ import { useToast } from '@/components/ui/toast';
 import { Check, Clock, Search, UserMinus, UserPlus, Users, X } from 'lucide-react';
 
 type Result = { error?: string };
+type Tab = 'friends' | 'requests' | 'add';
 
 function Person({ name, username }: { name: string; username: string | null }) {
   return (
@@ -32,27 +34,43 @@ function Person({ name, username }: { name: string; username: string | null }) {
   );
 }
 
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="rounded-md border border-dashed border-border p-4 text-center text-sm text-muted-foreground">{children}</p>;
+}
+
+/**
+ * The Friends button on the dashboard. Opens a popup with three tabs:
+ * your friends, friend requests (received and sent), and search by user ID.
+ */
 export default function FriendsPanel({
   friendships,
   myUsername,
   available,
+  defaultOpen = false,
+  triggerClassName,
 }: {
   friendships: Friendship[];
   myUsername: string | null;
   available: boolean;
+  /** Open straight away, e.g. when coming from a trip's "find friends" link. */
+  defaultOpen?: boolean;
+  triggerClassName?: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
+
+  const friends = friendships.filter((f) => f.status === 'friends');
+  const incoming = friendships.filter((f) => f.status === 'incoming');
+  const outgoing = friendships.filter((f) => f.status === 'outgoing');
+
+  const [open, setOpen] = useState(defaultOpen);
+  const [tab, setTab] = useState<Tab>(incoming.length > 0 ? 'requests' : friends.length > 0 ? 'friends' : 'add');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<UserSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const latestQuery = useRef('');
-
-  const friends = friendships.filter((f) => f.status === 'friends');
-  const incoming = friendships.filter((f) => f.status === 'incoming');
-  const outgoing = friendships.filter((f) => f.status === 'outgoing');
 
   // Search a moment after typing stops. Only the latest answer is shown.
   useEffect(() => {
@@ -74,6 +92,12 @@ export default function FriendsPanel({
     }, 300);
     return () => clearTimeout(timer);
   }, [query, friendships]);
+
+  function openWith(next: boolean) {
+    setOpen(next);
+    // Each time the popup opens, start on the tab that needs attention.
+    if (next) setTab(incoming.length > 0 ? 'requests' : friends.length > 0 ? 'friends' : 'add');
+  }
 
   function run(action: () => Promise<Result>, success: string) {
     startTransition(async () => {
@@ -140,68 +164,97 @@ export default function FriendsPanel({
     }
   }
 
+  const cleanQuery = query.trim().replace(/^@/, '');
+
   return (
-    <section id="friends" aria-labelledby="friends-title" className="scroll-mt-20">
-      <Card>
-        <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
-          <div className="flex flex-col gap-1.5">
-            <CardTitle id="friends-title" className="flex items-center gap-2">
-              <Users className="h-5 w-5 text-accent" aria-hidden="true" /> Friends
-            </CardTitle>
-            <CardDescription>Find friends by their user ID, then add them to any trip from its Members tab.</CardDescription>
-          </div>
-          {myUsername ? (
-            <Badge variant="outline" className="h-8 px-3 text-sm">
-              Your user ID: @{myUsername}
-            </Badge>
-          ) : (
-            <Button asChild size="sm" variant="accent">
-              <Link href="/profile">Set your user ID</Link>
-            </Button>
+    <Dialog open={open} onOpenChange={openWith}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="lg" className={triggerClassName}>
+          <Users className="h-4 w-4" aria-hidden="true" /> Friends
+          {incoming.length > 0 && (
+            <span className="bg-sunset ml-1 rounded-full px-2 py-0.5 text-xs font-semibold text-white">
+              {incoming.length}
+              <span className="sr-only"> new friend requests</span>
+            </span>
           )}
-        </CardHeader>
+        </Button>
+      </DialogTrigger>
 
-        <CardContent>
+      <DialogContent className="flex max-h-[85vh] max-w-xl flex-col overflow-hidden p-0">
+        <DialogHeader className="mb-0 border-b border-border p-6 pb-4">
+          <DialogTitle className="flex items-center gap-2">
+            <Users className="h-5 w-5 text-accent" aria-hidden="true" /> Friends
+          </DialogTitle>
+          <DialogDescription>Find friends by their user ID, then add them to any trip from its Members tab.</DialogDescription>
+          <div className="pt-1">
+            {myUsername ? (
+              <Badge variant="outline" className="h-7 px-3 text-sm">
+                Your user ID: @{myUsername}
+              </Badge>
+            ) : (
+              <Button asChild size="sm" variant="accent">
+                <Link href="/profile">Set your user ID</Link>
+              </Button>
+            )}
+          </div>
+        </DialogHeader>
+
+        <div className="flex-1 overflow-y-auto p-6 pt-4">
           {!available ? (
-            <p className="text-sm text-muted-foreground">
-              Friends are not set up in the database yet. Run migration 0007 in Supabase to turn them on.
-            </p>
+            <Empty>Friends are not set up in the database yet. Run migration 0007 in Supabase to turn them on.</Empty>
           ) : (
-            <div className="grid gap-6 lg:grid-cols-2">
-              <div className="flex flex-col gap-3">
-                <Label htmlFor="friend-search">Search by user ID</Label>
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                  <Input
-                    id="friend-search"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="e.g. riya_s"
-                    maxLength={31}
-                    autoCapitalize="none"
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="pl-9"
-                  />
-                </div>
-                <div aria-live="polite" className="flex flex-col gap-2">
-                  {searching && <p className="text-sm text-muted-foreground">Searching…</p>}
-                  {searchError && <p className="text-sm text-destructive">{searchError}</p>}
-                  {!searching && !searchError && query.trim().replace(/^@/, '').length >= 2 && results.length === 0 && (
-                    <p className="text-sm text-muted-foreground">Nobody has a user ID starting with that.</p>
+            <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
+              <TabsList className="grid w-full grid-cols-3">
+                <TabsTrigger value="friends">{`Friends (${friends.length})`}</TabsTrigger>
+                <TabsTrigger value="requests">
+                  Requests
+                  {incoming.length > 0 && (
+                    <span className="bg-sunset ml-1.5 rounded-full px-1.5 text-xs font-semibold text-white">{incoming.length}</span>
                   )}
-                  {results.map((person) => (
-                    <div key={person.user_id} className="flex items-center justify-between gap-3 rounded-md border border-border p-2.5">
-                      <Person name={person.display_name} username={person.username} />
-                      {searchAction(person)}
-                    </div>
-                  ))}
-                </div>
+                </TabsTrigger>
+                <TabsTrigger value="add">
+                  <UserPlus className="mr-1.5 h-4 w-4" aria-hidden="true" /> Add
+                </TabsTrigger>
+              </TabsList>
 
-                {incoming.length > 0 && (
-                  <div className="mt-2 flex flex-col gap-2">
-                    <h3 className="text-sm font-semibold text-foreground">{`Friend requests (${incoming.length})`}</h3>
-                    {incoming.map((f) => (
+              <TabsContent value="friends" className="flex flex-col gap-2">
+                {friends.length === 0 ? (
+                  <Empty>
+                    {'No friends yet. '}
+                    <button type="button" className="font-medium text-primary hover:underline" onClick={() => setTab('add')}>
+                      Search for someone&apos;s user ID
+                    </button>
+                    {' to send them a request.'}
+                  </Empty>
+                ) : (
+                  <ul className="flex flex-col gap-2">
+                    {friends.map((f) => (
+                      <li key={f.friendship_id} className="flex items-center justify-between gap-2 rounded-md border border-border p-2.5">
+                        <Person name={f.display_name} username={f.username} />
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8"
+                          disabled={isPending}
+                          title="Remove friend"
+                          aria-label={`Remove ${f.display_name} from your friends`}
+                          onClick={() => removeFriend(f)}
+                        >
+                          <UserMinus className="h-4 w-4 text-destructive" aria-hidden="true" />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </TabsContent>
+
+              <TabsContent value="requests" className="flex flex-col gap-5">
+                <div className="flex flex-col gap-2">
+                  <h3 className="text-sm font-semibold text-foreground">{`Received (${incoming.length})`}</h3>
+                  {incoming.length === 0 ? (
+                    <Empty>No new friend requests.</Empty>
+                  ) : (
+                    incoming.map((f) => (
                       <div key={f.friendship_id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-accent/10 p-2.5">
                         <Person name={f.display_name} username={f.username} />
                         <div className="flex gap-2">
@@ -224,14 +277,16 @@ export default function FriendsPanel({
                           </Button>
                         </div>
                       </div>
-                    ))}
-                  </div>
-                )}
+                    ))
+                  )}
+                </div>
 
-                {outgoing.length > 0 && (
-                  <div className="mt-2 flex flex-col gap-2">
-                    <h3 className="text-sm font-semibold text-foreground">{`Sent requests (${outgoing.length})`}</h3>
-                    {outgoing.map((f) => (
+                <div className="flex flex-col gap-2">
+                  <h3 className="text-sm font-semibold text-foreground">{`Sent (${outgoing.length})`}</h3>
+                  {outgoing.length === 0 ? (
+                    <Empty>You have no requests waiting for an answer.</Empty>
+                  ) : (
+                    outgoing.map((f) => (
                       <div key={f.friendship_id} className="flex items-center justify-between gap-2 rounded-md border border-dashed border-border p-2.5">
                         <Person name={f.display_name} username={f.username} />
                         <Button
@@ -244,42 +299,46 @@ export default function FriendsPanel({
                           Cancel
                         </Button>
                       </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+                    ))
+                  )}
+                </div>
+              </TabsContent>
 
-              <div className="flex flex-col gap-3">
-                <h3 className="text-sm font-semibold text-foreground">{`Your friends (${friends.length})`}</h3>
-                {friends.length === 0 ? (
-                  <p className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
-                    No friends yet. Search for someone&apos;s user ID to send them a request.
-                  </p>
-                ) : (
-                  <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto pr-1">
-                    {friends.map((f) => (
-                      <li key={f.friendship_id} className="flex items-center justify-between gap-2 rounded-md border border-border p-2.5">
-                        <Person name={f.display_name} username={f.username} />
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-8 w-8"
-                          disabled={isPending}
-                          title="Remove friend"
-                          aria-label={`Remove ${f.display_name} from your friends`}
-                          onClick={() => removeFriend(f)}
-                        >
-                          <UserMinus className="h-4 w-4 text-destructive" aria-hidden="true" />
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
+              <TabsContent value="add" className="flex flex-col gap-3">
+                <Label htmlFor="friend-search">Search by user ID</Label>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                  <Input
+                    id="friend-search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="e.g. riya_s"
+                    maxLength={31}
+                    autoCapitalize="none"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="pl-9"
+                  />
+                </div>
+                <div aria-live="polite" className="flex flex-col gap-2">
+                  {cleanQuery.length < 2 && <p className="text-xs text-muted-foreground">Type at least 2 characters.</p>}
+                  {searching && <p className="text-sm text-muted-foreground">Searching…</p>}
+                  {searchError && <p className="text-sm text-destructive">{searchError}</p>}
+                  {!searching && !searchError && cleanQuery.length >= 2 && results.length === 0 && (
+                    <Empty>Nobody has a user ID starting with that.</Empty>
+                  )}
+                  {results.map((person) => (
+                    <div key={person.user_id} className="flex items-center justify-between gap-3 rounded-md border border-border p-2.5">
+                      <Person name={person.display_name} username={person.username} />
+                      {searchAction(person)}
+                    </div>
+                  ))}
+                </div>
+              </TabsContent>
+            </Tabs>
           )}
-        </CardContent>
-      </Card>
-    </section>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

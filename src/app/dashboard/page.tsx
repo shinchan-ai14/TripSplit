@@ -19,7 +19,7 @@ import { StatCard } from '@/components/ui/stat-card';
 import AppHeader from '@/components/app-header';
 import JoinTripForm from '@/components/trip/join-trip-form';
 import FriendsPanel from '@/components/friends/friends-panel';
-import { ArrowDownLeft, ArrowUpRight, ArrowRight, CalendarDays, Compass, Luggage, Plus, Users } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ArrowRight, CalendarDays, Compass, Luggage, Plus } from 'lucide-react';
 
 export const metadata: Metadata = { title: 'Dashboard' };
 
@@ -36,11 +36,10 @@ const ZERO = BigInt(0);
 // Upcoming and ongoing trips first, then ended-but-open, then closed.
 const PHASE_ORDER: Record<TripPhase, number> = { ongoing: 0, upcoming: 1, finished: 2, closed: 3 };
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams?: { friends?: string } }) {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
   const [profile, trips, friendships] = await Promise.all([getCurrentProfile(), getMyTrips(), getFriendships()]);
-  const incomingRequests = friendships.items.filter((f) => f.status === 'incoming').length;
 
   const cards: TripCardData[] = await Promise.all(
     trips.map(async (trip) => {
@@ -88,17 +87,13 @@ export default async function DashboardPage() {
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
-              <Button asChild variant="outline" size="lg" className="border-white/40 bg-white/10 text-white backdrop-blur hover:bg-white/20">
-                <Link href="#friends">
-                  <Users className="h-4 w-4" aria-hidden="true" /> Friends
-                  {incomingRequests > 0 && (
-                    <span className="bg-sunset ml-1 rounded-full px-2 py-0.5 text-xs font-semibold text-white">
-                      {incomingRequests}
-                      <span className="sr-only"> new friend requests</span>
-                    </span>
-                  )}
-                </Link>
-              </Button>
+              <FriendsPanel
+                friendships={friendships.items}
+                myUsername={profile?.username ?? null}
+                available={friendships.available}
+                defaultOpen={searchParams?.friends === 'open'}
+                triggerClassName="border-white/40 bg-white/10 text-white backdrop-blur hover:bg-white/20"
+              />
               <JoinTripForm size="lg" className="border-white/40 bg-white/10 text-white backdrop-blur hover:bg-white/20" />
               <Button asChild variant="accent" size="lg">
                 <Link href="/trips/new">
@@ -143,8 +138,6 @@ export default async function DashboardPage() {
             {closed.length > 0 && <TripGrid title="Completed" trips={closed} />}
           </>
         )}
-
-        <FriendsPanel friendships={friendships.items} myUsername={profile?.username ?? null} available={friendships.available} />
       </main>
     </div>
   );
