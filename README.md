@@ -68,6 +68,11 @@ All money logic is deterministic TypeScript in `src/lib/`, fully unit-tested. No
 
 ## Extra features
 
+- **Friends by user ID:** every account picks a unique user ID (letters, numbers, `_` and `.`). Search for friends, send and accept friend requests from the dashboard, and add a friend straight to a trip from its Members tab.
+- **Profile page** (click your name, top right): change your name, user ID and UPI ID, and change your password without a confirmation email. Your email is visible only to you.
+- **UPI at settlement:** the receiver's UPI ID is shown next to each suggested payment, with Copy and a *Pay with UPI app* link that fills in the amount.
+- **Your spend per trip** on every dashboard card, next to the trip total and your balance.
+- **Show password** button on every password field.
 - **No-login demo** of the sample scenario at `/demo`, with places to visit, local food and approximate travel times for each stop, plus a route map.
 - **Leave trip** for any member, and **End trip early** for the admin (reopen any time from Settings).
 - **Group budget** with a progress bar, and an optional **estimated cost per person** compared with your share so far.
@@ -87,7 +92,7 @@ Next.js 14 (App Router) · TypeScript · Tailwind CSS · Radix UI · Recharts ·
 ## Run it locally
 
 1. Clone the repo and install: `npm install`
-2. Create a free project at [supabase.com](https://supabase.com). In the **SQL Editor**, run the files in `supabase/migrations/` in order, `0001` to `0006`.
+2. Create a free project at [supabase.com](https://supabase.com). In the **SQL Editor**, run the files in `supabase/migrations/` in order, `0001` to `0007`.
 3. For quick testing, turn off **Authentication → Sign In / Providers → Confirm email**.
 4. Copy `.env.example` to `.env.local` and fill in the values below.
 5. Start it: `npm run dev`, then open http://localhost:3000
