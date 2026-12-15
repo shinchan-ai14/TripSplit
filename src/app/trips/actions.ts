@@ -26,7 +26,7 @@ import {
   tripSettingsSchema,
 } from '@/lib/validations';
 import { decimalToMinorUnits, formatMoney } from '@/lib/money';
-import { formatTripDate, todayIST, tripStartMs } from '@/lib/time';
+import { dateKeyIST, formatTripDate, todayIST, tripStartMs } from '@/lib/time';
 import { ActionError, cleanDbError, firstIssue, runSafely } from '@/lib/action-errors';
 import { generateJoinCode } from '@/lib/join-code';
 import {
@@ -160,12 +160,21 @@ export async function createTrip(input: unknown): Promise<ActionResult> {
       .insert({ trip_id: trip.id, user_id: userId, role: 'admin', status: 'active' });
     if (memberError) return { error: cleanDbError(memberError.message) };
 
-    // Join codes are random; retry in the rare case one is already taken.
+    // Join codes are random; retry in the rare case one is already taken. If
+    // every attempt fails we never silently create a trip with no working
+    // invite code — surface an error instead.
+    let inviteCreated = false;
     for (let attempt = 0; attempt < 5; attempt++) {
       const { error: inviteError } = await supabase
         .from('trip_invites')
         .insert({ trip_id: trip.id, code: generateJoinCode(), created_by: userId });
-      if (!inviteError) break;
+      if (!inviteError) {
+        inviteCreated = true;
+        break;
+      }
+    }
+    if (!inviteCreated) {
+      return { error: 'Could not create an invite code for this trip. Please try again.' };
     }
 
     // Start the itinerary with the trip's origin and destination, joined by
@@ -742,9 +751,10 @@ export async function recordSettlementPayment(tripId: string, input: unknown): P
     const amountMinor = decimalToMinorUnits(d.amount);
     if (amountMinor <= BigInt(0)) return { error: 'The amount must be more than zero.' };
 
-    const today = todayIST();
-    if (d.paidOn > today) return { error: 'The payment date cannot be in the future.' };
     const paidAt = `${d.paidOn}T12:00:00+05:30`;
+    const paidDateIST = dateKeyIST(paidAt);
+    const today = todayIST();
+    if (paidDateIST > today) return { error: 'The payment date cannot be in the future.' };
     if (Date.parse(paidAt) < tripStartMs(ctx.trip.start_date)) {
       return { error: `The payment date cannot be before the trip started (${formatTripDate(ctx.trip.start_date)}).` };
     }
